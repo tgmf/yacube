@@ -5,8 +5,7 @@ const $ = (selector) => document.querySelector(selector);
 const esc = (s = '') =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const num = (i) => String(i + 1).padStart(2, '0');
-const external = (url) => (/^(mailto|tel):/.test(url) ? '' : ' target="_blank" rel="noopener"');
-// A project marked "direct" skips the project panel: its tile and list entry open its first link.
+// A project marked "direct" skips the project panel: its tile and list entry open its first link in a new tab.
 const directUrl = (project) => (project.direct ? project.links?.[0]?.url : null);
 
 const info = $('.info');
@@ -77,9 +76,8 @@ function onTileClick(tile) {
   if (tile.section !== current.index) go(section.id);
   else if (tile.kind === 'project') {
     const url = directUrl(tile.project);
-    if (!url) go(`${section.id}/${tile.project.id}`);
-    else if (external(url)) open(url, '_blank', 'noopener');
-    else location.href = url;
+    if (url) open(url, '_blank', 'noopener');
+    else go(`${section.id}/${tile.project.id}`);
   }
   else if (tile.kind !== 'empty') go(section.id);
 }
@@ -149,7 +147,7 @@ function renderInfo(section, index) {
     <p class="blurb">${esc(section.blurb)}</p>
     <ul class="projects">${section.projects
       .map(
-        (p) => `<li><a href="${esc(directUrl(p) ?? `#/${section.id}/${p.id}`)}"${directUrl(p) ? external(directUrl(p)) : ''}>
+        (p) => `<li><a href="${esc(directUrl(p) ?? `#/${section.id}/${p.id}`)}"${directUrl(p) ? ' target="_blank" rel="noopener"' : ''}>
           <span class="t">${esc(p.title)}</span>
           <span class="m">${esc([p.kicker, ...(p.tags ?? [])].filter(Boolean).join(' · '))}</span></a></li>`,
       )
@@ -169,6 +167,7 @@ function renderDrawer(section, project) {
   const prev = list[(i - 1 + list.length) % list.length];
   const next = list[(i + 1) % list.length];
   const paragraphs = (project.description ?? '').split(/\n\s*\n/).filter(Boolean);
+  const external = (url) => (/^(mailto|tel):/.test(url) ? '' : ' target="_blank" rel="noopener"');
 
   drawer.innerHTML = `
     <button class="close" type="button" aria-label="Close">×</button>
