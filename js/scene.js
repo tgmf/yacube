@@ -115,11 +115,9 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   const maps = specs.map((list) => list.map((spec) => tileTexture(spec, aniso))); // shared by tiles and wall pictures
   const cubelets = [];
   const tiles = [];
-  // A face's content can be turned by quarter turns so it reads upright however
-  // the cube landed. Each surface showing a face (the cube's tiles, a room wall)
-  // has its own frame: R right, U up, V towards the viewer, when upright.
-  // On the cube the face's layer of cubelets twists like a puzzle cube's.
-  const surfaces = FACES.map((face, f) => ({ f, R: face.r, U: face.u, V: face.n, angle: 0, goal: 0, tiles: [], cubelets: [], twist: null }));
+  // Room walls turn their pictures by quarter turns so they read upright
+  // however the view landed. Each wall's frame: U up, V towards the viewer.
+  const surfaces = [];
 
   for (let i = -1; i <= 1; i++)
     for (let j = -1; j <= 1; j++)
@@ -128,7 +126,10 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
         const cubelet = new THREE.Mesh(cubeletGeo, cubeletMat);
         const home = p.clone().multiplyScalar(PITCH);
         Object.assign(cubelet.userData, {
+          p,
           home,
+          grid: new THREE.Quaternion(),  // its turn from twists made so far
+          shown: new THREE.Quaternion(), // its turn as drawn, behind `grid` while twists play
           local: home.clone(),
           lag: V(0, 0, 0),                  // room view: how far this cubelet trails the cube
           lagRate: 7 + Math.random() * 5,
@@ -146,11 +147,9 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
           const slot = (1 - p.dot(face.u)) * 3 + (p.dot(face.r) + 1);
           const tile = new THREE.Mesh(tileGeo, new THREE.MeshBasicMaterial({ map: maps[f][slot], toneMapped: false }));
           tile.quaternion.setFromRotationMatrix(face.basis);
-          tile.userData = { ...specs[f][slot], tile: true, n: face.n, lift: 0, bright: 0.88, slot, src: slot, q0: tile.quaternion.clone() };
+          tile.userData = { ...specs[f][slot], tile: true, n: face.n, lift: 0, bright: 0.88 };
           cubelet.add(tile);
           tiles.push(tile);
-          surfaces[f].tiles.push(tile);
-          surfaces[f].cubelets.push(cubelet);
         });
       }
 
@@ -173,7 +172,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
       // The pictures hang on a layer that turns about the wall's centre.
       const layer = new THREE.Group();
       world.add(layer);
-      surfaces.push({ f, R: face.r.clone().negate(), U: face.u, V: face.n.clone().negate(), angle: 0, goal: 0, tiles: [], layer });
+      surfaces.push({ f, U: face.u, V: face.n.clone().negate(), angle: 0, goal: 0, layer });
       specs[f].forEach((spec, slot) => {
         if (spec.kind === 'empty') return;
         // Same 3×3 layout as the cube face, as seen from inside.
@@ -233,57 +232,95 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
 
   /** Turn the facing section's content upright on screen; on the home view, every face's. */
   function turnContent() {
-    if (active === null) FACES.forEach((face, f) => turnFace(f, face.u));
-    else turnFace(active, AY.clone().applyQuaternion(targetQ.clone().invert())); // screen up, in cube coordinates
+    const up = AY.clone().applyQuaternion(targetQ.clone().invert()); // screen up, in cube coordinates
+    if (active === null) {
+      FACES.forEach((face, f) => turnWall(f, face.u));
+      while (moves.length) undoMove();
+    } else {
+      turnWall(active, up);
+      settle(active, up);
+    }
   }
 
-  /** Give face f's content its top towards `up` (one of the face's ±r, ±u). */
-  function turnFace(f, up) {
+  /** Angle about face f's normal that turns its up to `up` (one of the face's ±r, ±u). */
+  const turnTo = (U, N, up) => Math.atan2(V(0, 0, 0).crossVectors(U, up).dot(N), U.dot(up));
+  const wrap = (a) => a - TAU * Math.round(a / TAU);
+
+  /** Give wall f's pictures their top towards `up`. */
+  function turnWall(f, up) {
     for (const s of surfaces) {
       if (s.f !== f) continue;
-      const turn = Math.atan2(V(0, 0, 0).crossVectors(s.U, up).dot(s.V), s.U.dot(up));
-      let delta = turn - s.goal;
-      delta -= TAU * Math.round(delta / TAU);
-      if (Math.abs(delta) < 1e-6) continue;
-      s.goal += delta;
-      // Walls turn their pictures now; the cube twists its layer once it has turned (see frame).
+      s.goal += wrap(turnTo(s.U, s.V, up) - s.goal);
       if (reduceMotion) s.angle = s.goal;
-      if (reduceMotion && s.tiles.length) setTurn(s, s.goal);
     }
   }
 
-  /** Show cube face s turned by `angle`, at rest. After a twist by the same turn this looks
-   * the same: tiles stay on their cubelets, so each takes the content the twist brought to its slot. */
-  function setTurn(s, angle) {
-    const f = s.f;
-    s.angle = angle;
-    const c = Math.round(Math.cos(angle)), sn = Math.round(Math.sin(angle));
-    for (const tile of s.tiles) {
-      const d = tile.userData, col = (d.slot % 3) - 1, row = 1 - Math.floor(d.slot / 3);
-      const src = (1 - (row * c - col * sn)) * 3 + (col * c + row * sn) + 1;
-      for (const key of Object.keys(specs[f][d.src])) delete d[key];
-      Object.assign(d, specs[f][src]);
-      d.src = src;
-      tile.material.map = maps[f][src];
-      if (tile === hovered) onHover(d);
-    }
-  }
+  /* ---------- the cube as a puzzle ---------- */
 
+  // Twists are real and stay: a twist carries rows of the neighbouring faces
+  // round with it. Arriving at a face undoes the latest twists until that face
+  // is in order again, then twists it upright; the home view undoes them all.
+  const moves = []; // twists made and not undone, oldest first: { f, a }
+  const queue = []; // twists still to play on screen: { f, a, k }
+  const TWIST_TIME = 0.5; // seconds for one twist; quicker when several are waiting
   const ease = (k) => (k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2);
-  const TWIST_TIME = 0.5; // seconds for a quarter or half twist
+  const gridM = new THREE.Matrix4();
 
-  /** Twist one cube layer at a time, and only once the cube has turned to where it is going. */
-  function twistLayers(dt) {
-    let s = surfaces.find((x) => x.twist);
-    if (!s && !drag && baseQ.angleTo(targetQ) < 0.1) {
-      s = surfaces.find((x) => x.tiles.length && x.angle !== x.goal);
-      // A face turned away from the viewer is set at once: nobody sees it twist.
-      if (s && FACES[s.f].n.clone().applyQuaternion(baseQ).z < 0.1) { setTurn(s, s.goal); s = null; }
-      else if (s) s.twist = { to: s.goal, by: s.goal - s.angle, k: 0 };
+  /** Twist the layer at face f by `a` in cubelets' `grid` (decided) or `shown` (drawn) turns. */
+  function turnLayer(key, f, a) {
+    const n = FACES[f].n, q = rot(n, a);
+    for (const c of cubelets) {
+      const d = c.userData;
+      if (d.home.clone().applyQuaternion(d[key]).dot(n) < 0.5) continue;
+      // Kept to exact quarter turns, so rounding errors never build up.
+      gridM.makeRotationFromQuaternion(d[key].premultiply(q));
+      gridM.elements.forEach((v, i) => (gridM.elements[i] = Math.round(v)));
+      d[key].setFromRotationMatrix(gridM);
     }
-    if (!s) return;
-    s.twist.k = Math.min(s.twist.k + dt / TWIST_TIME, 1);
-    if (s.twist.k === 1) { setTurn(s, s.twist.to); s.twist = null; }
+  }
+
+  function twist(f, a) {
+    turnLayer('grid', f, a);
+    queue.push({ f, a, k: 0 });
+  }
+
+  function makeMove(f, a) {
+    a = wrap(a);
+    if (Math.abs(a) < 1e-6) return;
+    twist(f, a);
+    const last = moves.at(-1);
+    if (last?.f !== f) moves.push({ f, a });
+    else if (Math.abs((last.a = wrap(last.a + a))) < 1e-6) moves.pop();
+  }
+
+  function undoMove() {
+    const { f, a } = moves.pop();
+    twist(f, -a);
+  }
+
+  /** How far face f is turned when its nine tiles are in order (all turned alike), else null. */
+  function faceTurn(f) {
+    const face = FACES[f];
+    const own = cubelets.filter((c) => c.userData.p.dot(face.n) === 1); // the cubelets carrying its tiles
+    const g = own.find((c) => c.userData.p.equals(face.n)).userData.grid; // its centre's turn
+    if (own.some((c) => Math.abs(c.userData.grid.dot(g)) < 0.999)) return null;
+    return turnTo(face.u, face.n, face.u.clone().applyQuaternion(g));
+  }
+
+  /** Put face f in order, then twist it so its top is towards `up`. */
+  function settle(f, up) {
+    while (moves.length && faceTurn(f) === null) undoMove();
+    makeMove(f, turnTo(FACES[f].u, FACES[f].n, up) - faceTurn(f));
+  }
+
+  /** Play queued twists one at a time, each once the cube has turned to where it is going. */
+  function playTwists(dt) {
+    const m = queue[0];
+    if (!m || (m.k === 0 && (drag || baseQ.angleTo(targetQ) > 0.1))) return;
+    m.k = reduceMotion ? 1 : Math.min(m.k + dt / (queue.length > 1 ? TWIST_TIME * 0.6 : TWIST_TIME), 1);
+    if (m.k < 1) return;
+    turnLayer('shown', m.f, m.a);
+    queue.shift();
   }
 
   /** What is under the pointer: the cube (on top) first, then a wall picture. */
@@ -464,7 +501,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   /* ---------- frame loop ---------- */
 
   const timer = new THREE.Timer();
-  const spin = new THREE.Quaternion();
+  const spin = new THREE.Quaternion(), tmpTwist = V(0, 0, 0);
   let raf = 0;
 
   function frame(now) {
@@ -479,16 +516,16 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     tilt.y += ((follow ? pointer.ndc.y : 0) - tilt.y) * damp(3, dt);
     displayQ.copy(rot(AX, -tilt.y * 0.07)).multiply(rot(AY, tilt.x * 0.1 + wobble)).multiply(baseQ);
 
-    // Faces' content easing to its turn.
-    twistLayers(dt);
+    // Wall pictures easing to their turn.
     for (const s of surfaces) {
-      if (s.layer) {
-        s.angle += (s.goal - s.angle) * damp(8, dt);
-        s.layer.quaternion.setFromAxisAngle(s.V, s.angle);
-      }
-      spin.setFromAxisAngle(AZ, s.angle);
-      for (const tile of s.tiles) tile.quaternion.multiplyQuaternions(tile.userData.q0, spin);
+      s.angle += (s.goal - s.angle) * damp(8, dt);
+      s.layer.quaternion.setFromAxisAngle(s.V, s.angle);
     }
+
+    // The twist playing now, if any: its layer turns about its face's axis, through the cube's centre.
+    playTwists(dt);
+    const playing = queue[0]?.k > 0 ? queue[0] : null;
+    if (playing) spin.setFromAxisAngle(FACES[playing.f].n, playing.a * ease(playing.k));
 
     // Assemble the cubelets after load.
     for (const c of cubelets) {
@@ -499,14 +536,9 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
         c.quaternion.slerpQuaternions(a.fromQ, new THREE.Quaternion(), e);
         if (k === 1) a.delay = -1;
       } else c.quaternion.identity();
-      c.position.copy(a.local);
-    }
-    // The twisting layer turns about its face's axis, through the cube's centre.
-    const twisting = surfaces.find((s) => s.twist);
-    if (twisting) {
-      const angle = twisting.twist.by * ease(twisting.twist.k);
-      spin.setFromAxisAngle(twisting.V, angle);
-      for (const c of twisting.cubelets) {
+      c.position.copy(a.local).applyQuaternion(a.shown);
+      c.quaternion.premultiply(a.shown);
+      if (playing && tmpTwist.copy(a.home).applyQuaternion(a.shown).dot(FACES[playing.f].n) > 0.5) {
         c.position.applyQuaternion(spin);
         c.quaternion.premultiply(spin);
       }
