@@ -32,8 +32,8 @@ $('.sections ul').innerHTML = sections
 // default elsewhere.
 const VIEWS = ['cube', 'room'];
 const HINTS = {
-  cube: 'Drag the cube or use <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> to turn it. Click a tile to open it, <kbd>Esc</kbd> to go back.',
-  room: 'Drag to look around, or turn the small cube. <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> turn to the next wall. Click a picture to open it, <kbd>Esc</kbd> to go back.',
+  cube: 'Drag the cube or use <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> or <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> to turn it. Click a tile to open it, <kbd>Esc</kbd> to go back.',
+  room: 'Drag to look around, or turn the small cube. <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> or <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> turn to the next wall. Click a picture to open it, <kbd>Esc</kbd> to go back.',
 };
 const phone = matchMedia('(max-width: 820px)').matches; // the layout's phone breakpoint, in style.css
 let view = [new URLSearchParams(location.search).get('view'), localStorage.getItem('view'), phone ? 'cube' : site.view]
@@ -199,7 +199,9 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (!cube || e.target !== document.body || e.altKey || e.ctrlKey || e.metaKey) return;
-  const dir = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  // e.code is the key's place on the keyboard, so WASD works whatever the keyboard layout.
+  const dir = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1],
+    KeyA: [1, 0], KeyD: [-1, 0], KeyW: [0, 1], KeyS: [0, -1] }[e.code];
   if (!dir) return;
   e.preventDefault();
   cube.step(...dir);
