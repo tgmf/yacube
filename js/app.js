@@ -1,0 +1,205 @@
+// Site content, edited by hand or through /admin. no-cache: always revalidate, so saved edits show up quickly.
+const { site, sections } = await fetch('content.json', { cache: 'no-cache' }).then((r) => r.json());
+
+const $ = (selector) => document.querySelector(selector);
+const esc = (s = '') =>
+  String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const num = (i) => String(i + 1).padStart(2, '0');
+
+const info = $('.info');
+const drawer = $('#drawer');
+const tip = $('#tip');
+let current = { index: null, section: null, project: null };
+
+/* ---------- static parts ---------- */
+
+$('.brand-name').textContent = site.name;
+$('.tagline').textContent = site.tagline;
+$('.sections ul').innerHTML = sections
+  .map(
+    (s, i) => `<li><a href="#/${s.id}" data-id="${s.id}" style="--accent:${s.color}">
+      <span class="dot"></span><span class="label">${esc(s.title)}</span><span class="num">${num(i)}</span></a></li>`,
+  )
+  .join('');
+
+/* ---------- 3D view (the page still works without it) ---------- */
+
+// 'cube': sections on the faces of a cube. 'room': sections on the inner walls
+// of a room, steered with a small cube. Order of precedence: ?view= in the
+// address, the visitor's last choice, the site default.
+const VIEWS = ['cube', 'room'];
+const HINTS = {
+  cube: 'Drag the cube or use <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> to turn it. Click a tile to open it, <kbd>Esc</kbd> to go back.',
+  room: 'Drag to look around, or turn the small cube. <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> turn to the next wall. Click a picture to open it, <kbd>Esc</kbd> to go back.',
+};
+let view = [new URLSearchParams(location.search).get('view'), localStorage.getItem('view'), site.view]
+  .find((v) => VIEWS.includes(v)) ?? 'cube';
+
+let createScene = null;
+let cube = null;
+try {
+  ({ createScene } = await import('./scene.js'));
+  startScene();
+} catch (err) {
+  console.warn('3D view unavailable, showing the plain page.', err);
+  document.body.classList.add('no-webgl');
+}
+
+function startScene() {
+  cube?.destroy();
+  cube = createScene($('#scene'), $('#stage'), sections, {
+    onSnap: (index) => go(index === null ? '' : sections[index].id, true),
+    onTileClick,
+    onHover,
+  }, { mode: view });
+  cube.setSection(current.index, current.project);
+  document.body.dataset.view = view;
+  $('.hint').innerHTML = HINTS[view];
+  for (const b of document.querySelectorAll('.view-switch button')) b.setAttribute('aria-pressed', b.dataset.view === view);
+}
+
+for (const b of document.querySelectorAll('.view-switch button'))
+  b.addEventListener('click', () => {
+    if (b.dataset.view === view || !cube) return;
+    view = b.dataset.view;
+    localStorage.setItem('view', view);
+    // Drop a ?view= from the address so a reload keeps the choice.
+    history.replaceState(history.state, '', location.pathname + location.hash);
+    tip.hidden = true;
+    startScene();
+  });
+
+function onTileClick(tile) {
+  const section = sections[tile.section];
+  if (tile.section !== current.index) go(section.id);
+  else if (tile.kind === 'project') go(`${section.id}/${tile.project.id}`);
+  else if (tile.kind !== 'empty') go(section.id);
+}
+
+function onHover(tile) {
+  if (!tile) { tip.hidden = true; return; }
+  const section = sections[tile.section];
+  tip.textContent =
+    tile.section !== current.index ? `Go to ${section.title}`
+    : tile.kind === 'project' ? tile.project.title
+    : tile.kind === 'more' ? `All ${section.title.toLowerCase()}`
+    : section.title;
+  tip.hidden = false;
+}
+addEventListener('pointermove', (e) => {
+  tip.style.left = `${e.clientX}px`;
+  tip.style.top = `${e.clientY}px`;
+});
+
+/* ---------- routing: #/section or #/section/project ---------- */
+
+function parseRoute() {
+  const [sid, pid] = decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('/');
+  const index = sections.findIndex((s) => s.id === sid);
+  const section = sections[index] ?? null;
+  const project = section?.projects.find((p) => p.id === pid) ?? null;
+  return { index: section ? index : null, section, project };
+}
+
+function go(path, replace = false) {
+  const url = path ? `#/${path}` : location.pathname + location.search;
+  history[replace ? 'replaceState' : 'pushState'](null, '', url);
+  applyRoute();
+}
+
+function applyRoute() {
+  const next = parseRoute();
+  cube?.setSection(next.index, next.project);
+  if (next.section !== current.section || !info.hasChildNodes()) renderInfo(next.section, next.index);
+  if (next.project !== current.project) renderDrawer(next.section, next.project);
+  for (const a of document.querySelectorAll('.sections a')) {
+    if (a.dataset.id === next.section?.id) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+  document.body.classList.toggle('has-section', !!next.section);
+  document.body.style.setProperty('--accent', next.section?.color ?? '#8ab4ff');
+  document.title = next.project
+    ? `${next.project.title} · ${site.name}`
+    : next.section ? `${next.section.title} · ${site.name}` : site.title;
+  current = next;
+}
+
+addEventListener('hashchange', applyRoute);
+addEventListener('popstate', applyRoute);
+
+/* ---------- side panel ---------- */
+
+function renderInfo(section, index) {
+  info.scrollTop = 0;
+  if (!section) {
+    info.innerHTML = `<p class="intro">${esc(site.intro)}</p>`;
+    return;
+  }
+  info.innerHTML = `
+    <p class="kicker">${num(index)} / ${num(sections.length - 1)}</p>
+    <h2>${esc(section.title)}</h2>
+    <p class="blurb">${esc(section.blurb)}</p>
+    <ul class="projects">${section.projects
+      .map(
+        (p) => `<li><a href="#/${section.id}/${p.id}">
+          <span class="t">${esc(p.title)}</span>
+          <span class="m">${esc([p.kicker, ...(p.tags ?? [])].filter(Boolean).join(' · '))}</span></a></li>`,
+      )
+      .join('')}</ul>`;
+}
+
+/* ---------- project drawer ---------- */
+
+function renderDrawer(section, project) {
+  const open = !!project;
+  document.body.classList.toggle('drawer-open', open);
+  drawer.inert = !open;
+  if (!open) return;
+
+  const list = section.projects;
+  const i = list.indexOf(project);
+  const prev = list[(i - 1 + list.length) % list.length];
+  const next = list[(i + 1) % list.length];
+  const paragraphs = (project.description ?? '').split(/\n\s*\n/).filter(Boolean);
+  const external = (url) => (/^(mailto|tel):/.test(url) ? '' : ' target="_blank" rel="noopener"');
+
+  drawer.innerHTML = `
+    <button class="close" type="button" aria-label="Close">×</button>
+    ${project.image ? `<div class="media"><img src="${esc(project.image)}" alt=""></div>` : ''}
+    <p class="kicker">${esc([section.title, project.kicker].filter(Boolean).join(' · '))}</p>
+    <h3 id="drawer-title" tabindex="-1">${esc(project.title)}</h3>
+    ${project.summary ? `<p class="summary">${esc(project.summary)}</p>` : ''}
+    ${paragraphs.length ? `<div class="body">${paragraphs.map((p) => `<p>${esc(p)}</p>`).join('')}</div>` : ''}
+    ${project.tags?.length ? `<ul class="tags">${project.tags.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+    ${project.links?.length ? `<div class="links">${project.links
+      .map((l, k) => `<a class="btn${k ? ' secondary' : ''}" href="${esc(l.url)}"${external(l.url)}>${esc(l.label)}</a>`)
+      .join('')}</div>` : ''}
+    ${list.length > 1 ? `<nav class="pager" aria-label="More in ${esc(section.title)}">
+      <a href="#/${section.id}/${prev.id}">← ${esc(prev.title)}</a>
+      <a href="#/${section.id}/${next.id}">${esc(next.title)} →</a></nav>` : ''}`;
+  drawer.scrollTop = 0;
+  drawer.querySelector('.close').addEventListener('click', () => go(section.id));
+  drawer.querySelector('h3').focus({ preventScroll: true });
+}
+
+/* ---------- keyboard ---------- */
+
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (current.project) go(current.section.id);
+    else if (current.section) go('');
+    return;
+  }
+  if (!cube || e.target !== document.body || e.altKey || e.ctrlKey || e.metaKey) return;
+  const dir = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  if (!dir) return;
+  e.preventDefault();
+  cube.step(...dir);
+});
+
+/* ---------- mobile header height, used to place the cube below it ---------- */
+
+const header = $('.brand-bar');
+new ResizeObserver(() => document.body.style.setProperty('--header-h', `${header.offsetHeight}px`)).observe(header);
+
+applyRoute();

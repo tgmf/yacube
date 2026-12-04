@@ -1,0 +1,228 @@
+{
+  "site": {
+    "name": "tgmf",
+    "title": "tgmf — websites, integrations, automations",
+    "tagline": "Websites, business integrations, automations and games.",
+    "intro": "Each face of the cube is a part of my work. Turn it to look around, or pick a section on the left.",
+    "view": "cube"
+  },
+  "sections": [
+    {
+      "id": "websites",
+      "title": "Websites",
+      "color": "#ff5d5d",
+      "blurb": "Sites and web apps I have designed and built.",
+      "projects": [
+        {
+          "id": "icube-2010",
+          "title": "iCube v0.2",
+          "kicker": "2010",
+          "summary": "A 3D interface experiment: a 3×3×3 cube of clickable boxes inside a room, used to step through a presentation.",
+          "description": "Built for a university course at SPbSTU with Flex 4, ActionScript 3 and the Alternativa3D engine, and run in Flash Player.\n\nFlash is gone, so the cube you are turning now is its rebuild in three.js.",
+          "tags": [
+            "Flex 4",
+            "ActionScript 3",
+            "Alternativa3D"
+          ]
+        },
+        {
+          "id": "company-site",
+          "title": "Company website",
+          "kicker": "Example",
+          "summary": "PLACEHOLDER: replace this entry in /admin.",
+          "tags": [
+            "Design",
+            "CMS"
+          ]
+        },
+        {
+          "id": "online-store",
+          "title": "Online store",
+          "kicker": "Example",
+          "summary": "PLACEHOLDER: replace this entry in /admin.",
+          "tags": [
+            "E-commerce"
+          ]
+        },
+        {
+          "id": "landing-page",
+          "title": "Product landing page",
+          "kicker": "Example",
+          "summary": "PLACEHOLDER: replace this entry in /admin."
+        },
+        {
+          "id": "dashboard",
+          "title": "Client dashboard",
+          "kicker": "Example",
+          "summary": "PLACEHOLDER: replace this entry in /admin."
+        }
+      ]
+    },
+    {
+      "id": "integrations",
+      "title": "Business integrations",
+      "color": "#2fc6d8",
+      "blurb": "Connecting the systems a business already uses so data moves without copy and paste.",
+      "projects": [
+        {
+          "id": "crm-accounting",
+          "title": "CRM ↔ accounting sync",
+          "kicker": "Example",
+          "summary": "PLACEHOLDER: replace this entry in /admin.",
+          "tags": [
+            "API"
+          ]
+        },
+        {
+          "id": "payments",
+          "title": "Payment gateway integration",
+          "kicker": "Example",
+          "summary": "PLACEHOLDER: replace this entry in /admin."
+        },
+        {
+          "id": "marketplace",
+          "title": "Marketplace order import",
+          "kicker": "Example",
+          "summary": "PLACEHOLDER: replace this entry in /admin."
+        },
+        {
+          "id": "erp-bridge",
+          "title": "ERP data bridge",
+          "kicker": "Example",
+          "summary": "PLACEHOLDER: replace this entry in /admin."
+        }
+      ]
+    },
+    {
+      "id": "automations",
+      "title": "Automations",
+      "color": "#5b7cff",
+      "blurb": "Bots, scheduled jobs and workflows that take routine work off people’s hands.",
+      "projects": [
+        {
+          "id": "telegram-bot",
+          "title": "Telegram bot",
+          "kicker": "Example",
+          "summary": "PLACEHOLDER: replace this entry in /admin.",
+          "tags": [
+            "Bot"
+          ]
+        },
+        {
+          "id": "reports",
+          "title": "Weekly report generator",
+          "kicker": "Example",
+          "summary": "PLACEHOLDER: replace this entry in /admin."
+        },
+        {
+          "id": "inbox-triage",
+          "title": "Inbox triage workflow",
+          "kicker": "Example",
+          "summary": "PLACEHOLDER: replace this entry in /admin."
+        }
+      ]
+    },
+    {
+      "id": "games",
+      "title": "Games",
+      "color": "#ffc23d",
+      "blurb": "Small games and playable experiments.",
+      "projects": [
+        {
+          "id": "puzzle",
+          "title": "Browser puzzle game",
+          "kicker": "Example",
+          "summary": "PLACEHOLDER: replace this entry in /admin."
+        },
+        {
+          "id": "game-jam",
+          "title": "Game jam entry",
+          "kicker": "Example",
+          "summary": "PLACEHOLDER: replace this entry in /admin."
+        },
+        {
+          "id": "prototype-3d",
+          "title": "3D prototype",
+          "kicker": "Example",
+          "summary": "PLACEHOLDER: replace this entry in /admin."
+        }
+      ]
+    },
+    {
+      "id": "blog",
+      "title": "Blog",
+      "color": "#3fd98a",
+      "blurb": "Notes on things I have built and learned.",
+      "projects": [
+        {
+          "id": "flash-to-threejs",
+          "title": "From Flash to three.js",
+          "kicker": "Post",
+          "summary": "Rebuilding a 2010 Flash project as this page. PLACEHOLDER: write the post or remove it."
+        },
+        {
+          "id": "post-2",
+          "title": "Post title",
+          "kicker": "Example",
+          "summary": "PLACEHOLDER: replace this entry in /admin."
+        }
+      ]
+    },
+    {
+      "id": "contacts",
+      "title": "Contacts",
+      "color": "#d95cff",
+      "blurb": "Have a project in mind? Get in touch.",
+      "projects": [
+        {
+          "id": "email",
+          "title": "Email",
+          "kicker": "Write",
+          "summary": "you@example.com (PLACEHOLDER)",
+          "links": [
+            {
+              "label": "Send an email",
+              "url": "mailto:you@example.com"
+            }
+          ]
+        },
+        {
+          "id": "telegram",
+          "title": "Telegram",
+          "kicker": "Chat",
+          "summary": "@your-handle (PLACEHOLDER)",
+          "links": [
+            {
+              "label": "Open Telegram",
+              "url": "https://t.me/your-handle"
+            }
+          ]
+        },
+        {
+          "id": "github",
+          "title": "GitHub",
+          "kicker": "Code",
+          "summary": "github.com/your-handle (PLACEHOLDER)",
+          "links": [
+            {
+              "label": "Open GitHub",
+              "url": "https://github.com/your-handle"
+            }
+          ]
+        },
+        {
+          "id": "linkedin",
+          "title": "LinkedIn",
+          "kicker": "Work",
+          "summary": "linkedin.com/in/your-handle (PLACEHOLDER)",
+          "links": [
+            {
+              "label": "Open LinkedIn",
+              "url": "https://www.linkedin.com/in/your-handle"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

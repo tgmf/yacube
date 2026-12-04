@@ -1,0 +1,457 @@
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { BG, mix, roundedSquare, tileSpecs, tileTexture, wallTexture, shadowTexture } from './tiles.js';
+
+const PITCH = 1.08;        // distance between cubelet centres (cubelet size is 1)
+const TILE = 0.84;         // edge of a tile on a cubelet face
+const DRAG_SPEED = 0.007;  // radians per dragged pixel
+
+// Cube view: the cube fills the stage.
+const FIT_RADIUS = 2.45;   // world radius kept inside the stage
+const FIT_FILL = 0.8;      // share of the stage's shorter side the cube may fill
+
+// Room view: you stand inside a big cube whose inner walls are the sections.
+const ROOM = 10;           // half the room's edge
+const FRAME = 4;           // edge of a picture on a wall
+const FRAME_GAP = 5;       // distance between picture centres
+const NAV_SHARE = 0.28;    // nav cube height as a share of the window height
+const NAV_EXTENT = 5;      // world size that must fit the nav cube space: its 3.24 face, or about 5 when seen corner-on
+const NAV_MARGIN = 20;     // px between the nav cube and the stage's bottom-right corner
+const NAV_MAX_LAG = 0.16;  // radians the nav cube may fall behind, so it never leaves the screen
+
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const AX = V(1, 0, 0);
+const AY = V(0, 1, 0);
+const rot = (axis, angle) => new THREE.Quaternion().setFromAxisAngle(axis, angle);
+const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
+
+// Cube faces, in the order sections are assigned to them. n is the outward
+// normal; r and u are the tiles' right and up when the face is turned to the
+// viewer. q is the cube orientation that turns the face to the viewer upright.
+// Inside the room the wall in direction n is seen from behind, so its
+// pictures run along -r: `inside` is that wall's basis (and the camera's when
+// facing it).
+const FACES = [
+  { n: V(0, 0, 1), r: V(1, 0, 0), u: V(0, 1, 0) },   // front
+  { n: V(1, 0, 0), r: V(0, 0, -1), u: V(0, 1, 0) },  // right
+  { n: V(0, 1, 0), r: V(1, 0, 0), u: V(0, 0, -1) },  // top
+  { n: V(0, 0, -1), r: V(-1, 0, 0), u: V(0, 1, 0) }, // back
+  { n: V(-1, 0, 0), r: V(0, 0, 1), u: V(0, 1, 0) },  // left
+  { n: V(0, -1, 0), r: V(1, 0, 0), u: V(0, 0, 1) },  // bottom
+];
+for (const f of FACES) {
+  f.basis = new THREE.Matrix4().makeBasis(f.r, f.u, f.n);
+  f.q = new THREE.Quaternion().setFromRotationMatrix(f.basis).invert();
+  f.inside = new THREE.Matrix4().makeBasis(f.r.clone().negate(), f.u, f.n.clone().negate());
+}
+// Three-quarter view showing front, right and top, like the old iCube logo.
+const HOME_Q = rot(AX, 0.5).multiply(rot(AY, -Math.PI / 4));
+// The room camera is the cube's turn seen from inside: camera = cube⁻¹ · FLIP.
+// So whichever face the nav cube shows you is the wall you are looking at.
+const FLIP = rot(AY, Math.PI);
+
+const renderers = new WeakMap(); // one renderer per canvas, kept across view switches
+
+/**
+ * Draws the site in `canvas`, centred in `stage`'s box.
+ * mode 'cube': the sections are the faces of a cube.
+ * mode 'room': the sections are the inner walls of a room, and a small copy
+ * of the cube in the corner steers the camera.
+ * Callbacks: onSnap(sectionIndex|null) after the user turns the view,
+ * onTileClick(tileData), onHover(tileData|null).
+ */
+export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHover }, { mode = 'cube' } = {}) {
+  const room = mode === 'room';
+  let renderer = renderers.get(canvas);
+  if (!renderer) {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.autoClear = false;
+    renderer.setClearColor(BG);
+    renderers.set(canvas, renderer);
+  }
+  const aniso = renderer.capabilities.getMaxAnisotropy();
+  const events = new AbortController();
+  const on = (target, type, fn) => target.addEventListener(type, fn, { signal: events.signal });
+
+  const world = new THREE.Scene();   // room or floor
+  const overlay = new THREE.Scene(); // the cube, drawn last so walls never cut through it
+  const camera = new THREE.PerspectiveCamera(room ? 60 : 30, 1, 0.1, 300);
+  // In the room the cube is drawn through its own narrow lens, so the wide
+  // room lens doesn't stretch it at the screen's edge.
+  const cubeCamera = room ? new THREE.PerspectiveCamera(30, 1, 0.1, 100) : camera;
+  overlay.add(cubeCamera);
+  overlay.add(new THREE.HemisphereLight(0xdfe6ff, 0x0b0d12, 1.6));
+  const key = new THREE.DirectionalLight(0xffffff, 2.2);
+  key.position.set(5, 8, 10);
+  cubeCamera.add(key, key.target); // lit from the viewer's upper right, wherever the camera turns
+  key.target.position.set(0, 0, -10);
+
+  if (!room) {
+    world.fog = new THREE.Fog(BG, 10, 50); // re-ranged around the cube every frame
+    // The floor of the room the original cube floated in, fading into the fog.
+    const grid = new THREE.GridHelper(160, 80, 0x2a3040, 0x1d222d);
+    grid.position.y = -4.2;
+    world.add(grid);
+  }
+
+  /* ---------- the cube ---------- */
+
+  const pivot = new THREE.Group();
+  overlay.add(pivot);
+  const cubeletGeo = new RoundedBoxGeometry(1, 1, 1, 4, 0.09);
+  const cubeletMat = new THREE.MeshStandardMaterial({ color: 0x161a22, roughness: 0.42, metalness: 0.15 });
+  const tileGeo = roundedSquare(TILE, 0.07);
+  const specs = sections.map(tileSpecs);
+  const maps = specs.map((list) => list.map((spec) => tileTexture(spec, aniso))); // shared by tiles and wall pictures
+  const cubelets = [];
+  const tiles = [];
+
+  for (let i = -1; i <= 1; i++)
+    for (let j = -1; j <= 1; j++)
+      for (let k = -1; k <= 1; k++) {
+        const p = V(i, j, k);
+        const cubelet = new THREE.Mesh(cubeletGeo, cubeletMat);
+        const home = p.clone().multiplyScalar(PITCH);
+        Object.assign(cubelet.userData, {
+          home,
+          local: home.clone(),
+          lag: V(0, 0, 0),                  // room view: how far this cubelet trails the cube
+          lagRate: 7 + Math.random() * 5,
+          delay: reduceMotion ? -1 : 0.15 + Math.random() * 0.55,
+          from: home.clone().multiplyScalar(3 + Math.random() * 2)
+            .add(V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(6)),
+          fromQ: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6)),
+        });
+        if (!reduceMotion) cubelet.quaternion.copy(cubelet.userData.fromQ);
+        pivot.add(cubelet);
+        cubelets.push(cubelet);
+
+        FACES.forEach((face, f) => {
+          if (p.dot(face.n) !== 1 || !specs[f]) return;
+          const slot = (1 - p.dot(face.u)) * 3 + (p.dot(face.r) + 1);
+          const tile = new THREE.Mesh(tileGeo, new THREE.MeshBasicMaterial({ map: maps[f][slot], toneMapped: false }));
+          tile.quaternion.setFromRotationMatrix(face.basis);
+          tile.userData = { ...specs[f][slot], tile: true, n: face.n, lift: 0, bright: 0.88 };
+          cubelet.add(tile);
+          tiles.push(tile);
+        });
+      }
+
+  /* ---------- the room ---------- */
+
+  const frames = []; // pictures on the walls
+  if (room) {
+    const wallGeo = new THREE.PlaneGeometry(ROOM * 2, ROOM * 2);
+    const picGeo = roundedSquare(FRAME, 0.18);
+    const backGeo = roundedSquare(FRAME + 0.3, 0.26);
+    const shadowGeo = new THREE.PlaneGeometry(FRAME * 1.7, FRAME * 1.7);
+    const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false });
+    FACES.forEach((face, f) => {
+      const section = sections[f];
+      const wall = new THREE.Mesh(wallGeo, new THREE.MeshBasicMaterial({ map: wallTexture(section?.color ?? '#555555', aniso) }));
+      wall.position.copy(face.n).multiplyScalar(ROOM);
+      wall.quaternion.setFromRotationMatrix(face.inside);
+      world.add(wall);
+      if (!section) return;
+      specs[f].forEach((spec, slot) => {
+        if (spec.kind === 'empty') return;
+        // Same 3×3 layout as the cube face, as seen from inside.
+        const col = (slot % 3) - 1, row = 1 - Math.floor(slot / 3);
+        const holder = new THREE.Group();
+        holder.quaternion.copy(wall.quaternion);
+        const base = face.n.clone().multiplyScalar(ROOM)
+          .addScaledVector(face.r, -col * FRAME_GAP).addScaledVector(face.u, row * FRAME_GAP);
+        holder.position.copy(base);
+        const shadow = new THREE.Mesh(shadowGeo, shadowMat);
+        shadow.position.set(0.15, -0.35, 0.02);
+        const back = new THREE.Mesh(backGeo, new THREE.MeshBasicMaterial({ color: mix(spec.color, BG, 0.78) }));
+        back.position.z = 0.12;
+        const pic = new THREE.Mesh(picGeo, new THREE.MeshBasicMaterial({ map: maps[f][slot], toneMapped: false }));
+        pic.position.z = 0.16;
+        pic.userData = { ...spec, tile: true, holder, base, n: face.n, lift: 0, bright: 0.88 };
+        holder.add(shadow, back, pic);
+        world.add(holder);
+        frames.push(pic);
+      });
+    });
+    const edges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(ROOM * 2, ROOM * 2, ROOM * 2)),
+      new THREE.LineBasicMaterial({ color: 0x2b3140 }),
+    );
+    edges.scale.setScalar(0.998);
+    world.add(edges);
+  }
+
+  /* ---------- state ---------- */
+
+  const baseQ = (reduceMotion ? HOME_Q : rot(AY, -2.2).multiply(HOME_Q)).clone();
+  const targetQ = HOME_Q.clone();
+  const displayQ = new THREE.Quaternion();
+  let active = null;
+  let focusProject = null;
+  let hovered = null;
+  let drag = null;
+  let wobble = 0;
+  let navPlaced = false;
+  const tilt = { x: 0, y: 0 };
+  const pointer = { ndc: new THREE.Vector2(), inside: false, mouse: true };
+  const raycaster = new THREE.Raycaster();
+
+  function snapTo(q) {
+    let best = 0, bestZ = -Infinity;
+    FACES.forEach((f, i) => {
+      const z = f.n.clone().applyQuaternion(q).z;
+      if (z > bestZ) { bestZ = z; best = i; }
+    });
+    active = sections[best] ? best : null;
+    targetQ.copy(active === null ? HOME_Q : FACES[best].q);
+    onSnap(active);
+  }
+
+  /** What is under the pointer: the cube (on top) first, then a wall picture. */
+  function pick() {
+    raycaster.setFromCamera(pointer.ndc, cubeCamera);
+    const hit = raycaster.intersectObject(pivot, true)[0];
+    if (hit) return { onCube: true, tile: hit.object.userData.tile ? hit.object : null };
+    raycaster.setFromCamera(pointer.ndc, camera);
+    const frame = room ? raycaster.intersectObjects(frames, false)[0] : null;
+    return { onCube: false, tile: frame?.object ?? null };
+  }
+
+  function setPointer(e) {
+    const r = canvas.getBoundingClientRect();
+    pointer.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    pointer.inside = true;
+    pointer.mouse = e.pointerType === 'mouse';
+  }
+
+  on(canvas, 'pointerdown', (e) => {
+    if (e.button !== 0) return;
+    setPointer(e);
+    // In the room, dragging the walls pulls the view (drag right to look left);
+    // dragging the cube turns the cube, and the view with it.
+    const onCube = pick().onCube;
+    const sign = room && !onCube ? -1 : 1;
+    drag = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t: performance.now(), vx: 0, vy: 0, moved: false, sign, onCube };
+    canvas.setPointerCapture(e.pointerId);
+  });
+
+  on(canvas, 'pointermove', (e) => {
+    setPointer(e);
+    if (!drag) return;
+    const dx = (e.clientX - drag.x) * drag.sign, dy = e.clientY - drag.y;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 6) drag.moved = true;
+    if (!drag.moved) return;
+    baseQ.premultiply(rot(AY, dx * DRAG_SPEED)).premultiply(rot(AX, dy * DRAG_SPEED));
+    const now = performance.now(), dt = Math.max(now - drag.t, 1) / 1000;
+    drag.vx = drag.vx * 0.5 + ((dx * DRAG_SPEED) / dt) * 0.5;
+    drag.vy = drag.vy * 0.5 + ((dy * DRAG_SPEED) / dt) * 0.5;
+    drag.t = now;
+  });
+
+  on(canvas, 'pointerup', (e) => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    if (d.moved) {
+      // A quick flick carries on a little before snapping; a slow release snaps where it is.
+      const carry = performance.now() - d.t > 100 ? 0 : 0.18;
+      snapTo(rot(AY, d.vx * carry).multiply(rot(AX, d.vy * carry)).multiply(baseQ));
+    } else {
+      setPointer(e);
+      const { tile } = pick();
+      if (tile) onTileClick(tile.userData);
+    }
+    if (e.pointerType !== 'mouse') pointer.inside = false;
+  });
+
+  on(canvas, 'pointercancel', () => {
+    if (drag?.moved) snapTo(baseQ);
+    drag = null;
+  });
+  on(canvas, 'pointerleave', () => { if (!drag) pointer.inside = false; });
+
+  /* ---------- placing camera and cube ---------- */
+
+  const view = { w: 0, h: 0, rect: null, tan: 1 };
+
+  function layout() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (w !== view.w || h !== view.h) {
+      view.w = w;
+      view.h = h;
+      renderer.setSize(w, h, false);
+    }
+    camera.aspect = cubeCamera.aspect = w / h;
+    if (room) cubeCamera.updateProjectionMatrix();
+    // Centre the picture in the stage element rather than the window.
+    const r = (view.rect = stage.getBoundingClientRect());
+    camera.setViewOffset(w, h, w / 2 - (r.left + r.width / 2), h / 2 - (r.top + r.height / 2), w, h);
+    view.tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  }
+
+  /** Camera distance at which something `half` units across fills `fill` of the stage's shorter side. */
+  const fit = (half, fill) => half / (fill * view.tan * (Math.max(Math.min(view.rect.width, view.rect.height), 1) / view.h));
+
+  function placeCubeView() {
+    camera.quaternion.identity();
+    camera.position.set(0, 0, Math.max(7, fit(FIT_RADIUS, FIT_FILL)));
+    camera.updateMatrixWorld();
+    world.fog.near = camera.position.z + 2;
+    world.fog.far = camera.position.z + 38;
+    pivot.position.set(0, 0, 0);
+    pivot.quaternion.copy(displayQ);
+  }
+
+  const camGoal = V(0, 0, 0), goalDir = V(0, 0, 0), navDir = V(0, 0, 0), prevPos = V(0, 0, 0);
+  const tmp = V(0, 0, 0), fwd = V(0, 0, 0);
+  const invQ = new THREE.Quaternion(), camInv = new THREE.Quaternion();
+
+  function placeRoomView(dt) {
+    // Camera: standing back from a corner on the start view, in the middle of
+    // the room while turning, backed up to see a whole wall, or up close to an
+    // open project's picture.
+    const n = active === null ? null : FACES[active].n;
+    const focus = n && focusProject ? frames.find((f) => f.userData.project === focusProject) : null;
+    fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    if (drag?.moved) camGoal.set(0, 0, 0);
+    else if (!n) camGoal.copy(fwd).multiplyScalar(-ROOM * 0.75);
+    else if (focus) camGoal.copy(focus.userData.base).addScaledVector(n, -fit(FRAME / 2 + 0.3, 0.6));
+    else camGoal.copy(n).multiplyScalar(ROOM - fit(FRAME_GAP + FRAME / 2 + 0.3, 0.92));
+    camera.position.lerp(camGoal, reduceMotion ? 1 : damp(2.5, dt));
+    camera.quaternion.copy(displayQ).invert().multiply(FLIP);
+    camera.updateMatrixWorld();
+
+    // The nav cube belongs in the stage's bottom-right corner. Like the 2010
+    // iFollowCam, it follows the camera with a lag: its direction from the
+    // camera eases after the corner's direction, and each cubelet trails a
+    // little on its own, so turning the view makes it drift and catch up.
+    const r = view.rect;
+    const size = Math.min(NAV_SHARE * view.h, 0.4 * r.width, 0.45 * r.height);
+    const toNdc = (x, y) => tmp.set((x / view.w) * 2 - 1, -(y / view.h) * 2 + 1, 0.5);
+    goalDir.copy(toNdc(r.right - NAV_MARGIN - size / 2, r.bottom - NAV_MARGIN - size / 2))
+      .unproject(camera).sub(camera.position).normalize();
+    // No lag while the cube itself is being dragged: it stays under the pointer.
+    const first = !navPlaced;
+    if (first || reduceMotion || drag?.onCube) navDir.copy(goalDir);
+    else {
+      navDir.lerp(goalDir, damp(5, dt)).normalize();
+      const behind = navDir.angleTo(goalDir);
+      if (behind > NAV_MAX_LAG) navDir.sub(goalDir).multiplyScalar(NAV_MAX_LAG / behind).add(goalDir).normalize();
+    }
+    navPlaced = true;
+
+    // Where that direction lands on screen, and the same spot through the cube's lens.
+    camInv.copy(camera.quaternion).invert();
+    tmp.copy(navDir).applyQuaternion(camInv);
+    if (tmp.z > -0.2) tmp.z = -0.2; // never let it swing behind the viewer
+    tmp.applyMatrix4(camera.projectionMatrix); // to screen coordinates
+    const dist = NAV_EXTENT / ((size / view.h) * 2 * Math.tan(THREE.MathUtils.degToRad(cubeCamera.fov / 2)));
+    tmp.z = 0.5;
+    tmp.unproject(cubeCamera).normalize();
+    prevPos.copy(pivot.position);
+    pivot.position.copy(tmp).multiplyScalar(dist / -tmp.z);
+    pivot.quaternion.copy(displayQ);
+
+    // Cubelets trail by how far the cube just moved on screen.
+    invQ.copy(pivot.quaternion).invert();
+    const swing = first ? tmp.set(0, 0, 0) : tmp.subVectors(pivot.position, prevPos);
+    for (const c of cubelets) {
+      const a = c.userData;
+      if (reduceMotion) continue;
+      a.lag.sub(swing).multiplyScalar(Math.exp(-a.lagRate * dt));
+      c.position.add(fwd.copy(a.lag).applyQuaternion(invQ));
+    }
+  }
+
+  /* ---------- frame loop ---------- */
+
+  const timer = new THREE.Timer();
+  let raf = 0;
+
+  function frame(now) {
+    timer.update(now);
+    const dt = Math.min(timer.getDelta(), 0.05), t = timer.getElapsed();
+    layout();
+
+    if (!drag) baseQ.slerp(targetQ, reduceMotion ? 1 : damp(4.5, dt));
+    wobble += ((active === null && !drag && !reduceMotion ? Math.sin(t * 0.5) * 0.18 : 0) - wobble) * damp(2, dt);
+    const follow = !room && pointer.inside && pointer.mouse && !drag && !reduceMotion;
+    tilt.x += ((follow ? pointer.ndc.x : 0) - tilt.x) * damp(3, dt);
+    tilt.y += ((follow ? pointer.ndc.y : 0) - tilt.y) * damp(3, dt);
+    displayQ.copy(rot(AX, -tilt.y * 0.07)).multiply(rot(AY, tilt.x * 0.1 + wobble)).multiply(baseQ);
+
+    // Assemble the cubelets after load.
+    for (const c of cubelets) {
+      const a = c.userData;
+      if (a.delay >= 0) {
+        const k = Math.min(Math.max((t - a.delay) / 1.3, 0), 1), e = 1 - (1 - k) ** 3;
+        a.local.lerpVectors(a.from, a.home, e);
+        c.quaternion.slerpQuaternions(a.fromQ, new THREE.Quaternion(), e);
+        if (k === 1) a.delay = -1;
+      }
+      c.position.copy(a.local);
+    }
+
+    if (room) placeRoomView(dt);
+    else placeCubeView();
+
+    overlay.updateMatrixWorld();
+    world.updateMatrixWorld();
+    const { tile } = !drag && pointer.inside ? pick() : { tile: null };
+    const next = tile && tile.userData.kind !== 'empty' ? tile : null;
+    if (next !== hovered) {
+      hovered = next;
+      onHover(hovered ? hovered.userData : null);
+    }
+    canvas.style.cursor = drag?.moved ? 'grabbing' : hovered ? 'pointer' : 'grab';
+
+    for (const m of [...tiles, ...frames]) {
+      const d = m.userData;
+      const hot = m === hovered;
+      d.lift += ((hot ? 0.07 : 0) - d.lift) * damp(14, dt);
+      if (d.holder) d.holder.position.copy(d.base).addScaledVector(d.n, -d.lift * 5);
+      else m.position.copy(d.n).multiplyScalar(0.504 + d.lift);
+      const bright = hot ? 1 : active === null || d.section === active ? 0.88 : 0.45;
+      d.bright += (bright - d.bright) * damp(8, dt);
+      m.material.color.setScalar(d.bright);
+    }
+
+    renderer.clear();
+    renderer.render(world, camera);
+    renderer.clearDepth();
+    renderer.render(overlay, cubeCamera);
+    raf = requestAnimationFrame(frame);
+  }
+  raf = requestAnimationFrame(frame);
+
+  return {
+    /** Turn to the given section (null: the three-quarter home view); in the room, walk up to `project`. */
+    setSection(index, project = null) {
+      active = index;
+      focusProject = project;
+      targetQ.copy(index === null ? HOME_Q : FACES[index].q);
+    },
+    /** Turn by a quarter: dx/dy are -1, 0 or 1, as seen on the cube. In the room, dx means look left/right. */
+    step(dx, dy) {
+      snapTo(rot(AY, ((room ? -dx : dx) * Math.PI) / 2).multiply(rot(AX, (dy * Math.PI) / 2)).multiply(targetQ));
+    },
+    /** Stop drawing and free GPU memory, e.g. before switching views. */
+    destroy() {
+      cancelAnimationFrame(raf);
+      events.abort();
+      for (const s of [world, overlay])
+        s.traverse((o) => {
+          o.geometry?.dispose();
+          o.material?.map?.dispose();
+          o.material?.dispose();
+        });
+      renderer.clear();
+    },
+  };
+}

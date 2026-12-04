@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>tgmf</title>
+  <meta name="description" content="Websites, business integrations, automations, games and writing.">
+  <meta name="theme-color" content="#0b0d12">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/addons/"
+      }
+    }
+  </script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <div id="stage" aria-hidden="true"></div>
+
+  <aside class="panel">
+    <header class="brand-bar">
+      <div class="brand-row">
+        <a class="brand" href="#" aria-label="Home">
+          <svg viewBox="0 0 34 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 10h19v19H3zM12 3h19v19H12zM3 10l9-7M22 10l9-7M22 29l9-7M3 29l9-7"/>
+          </svg>
+          <span class="brand-name"></span>
+        </a>
+        <div class="view-switch" role="group" aria-label="View">
+          <button type="button" data-view="cube" aria-pressed="true">Cube</button>
+          <button type="button" data-view="room" aria-pressed="false">Room</button>
+        </div>
+      </div>
+      <p class="tagline"></p>
+      <nav class="sections" aria-label="Sections"><ul></ul></nav>
+    </header>
+    <section class="info"></section>
+    <p class="hint"></p>
+  </aside>
+
+  <aside id="drawer" aria-labelledby="drawer-title" inert></aside>
+  <div id="tip" hidden></div>
+
+  <noscript><p class="noscript">This page needs JavaScript.</p></noscript>
+</body>
+</html>
