@@ -171,9 +171,7 @@
       "title": "Automations",
       "color": "#5b7cff",
       "blurb": "Bots, scheduled jobs and workflows that take routine work off people’s hands.",
-      "projects": [
-        
-      ]
+      "projects": []
     },
     {
       "id": "personal",
@@ -278,11 +276,11 @@
           "id": "email",
           "title": "Email",
           "kicker": "Write",
-          "summary": "you@example.com (PLACEHOLDER)",
+          "summary": "2.tagmf@gmail.com",
           "links": [
             {
               "label": "Send an email",
-              "url": "mailto:you@example.com"
+              "url": "mailto:2.tagmf@gmail.com"
             }
           ]
         },
