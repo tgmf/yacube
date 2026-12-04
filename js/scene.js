@@ -24,6 +24,8 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const AX = V(1, 0, 0);
 const AY = V(0, 1, 0);
+const AZ = V(0, 0, 1);
+const TAU = Math.PI * 2;
 const rot = (axis, angle) => new THREE.Quaternion().setFromAxisAngle(axis, angle);
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 
@@ -45,7 +47,12 @@ for (const f of FACES) {
   f.basis = new THREE.Matrix4().makeBasis(f.r, f.u, f.n);
   f.q = new THREE.Quaternion().setFromRotationMatrix(f.basis).invert();
   f.inside = new THREE.Matrix4().makeBasis(f.r.clone().negate(), f.u, f.n.clone().negate());
+  // Every orientation that shows this face: upright, and rolled by quarter turns.
+  f.rolls = [0, 1, 2, 3].map((m) => rot(AZ, (m * Math.PI) / 2).multiply(f.q));
 }
+/** The orientation showing face f that is closest to q, so the cube never flips to stand a face upright. */
+const nearestRoll = (f, q) =>
+  FACES[f].rolls.reduce((a, b) => (Math.abs(b.dot(q)) > Math.abs(a.dot(q)) ? b : a));
 // Three-quarter view showing front, right and top, like the old iCube logo.
 const HOME_Q = rot(AX, 0.5).multiply(rot(AY, -Math.PI / 4));
 // The room camera is the cube's turn seen from inside: camera = cube⁻¹ · FLIP.
@@ -108,6 +115,10 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   const maps = specs.map((list) => list.map((spec) => tileTexture(spec, aniso))); // shared by tiles and wall pictures
   const cubelets = [];
   const tiles = [];
+  // A face's content can be turned by quarter turns so it reads upright however
+  // the cube landed. Each surface showing a face (the cube's tiles, a room wall)
+  // has its own frame: R right, U up, V towards the viewer, when upright.
+  const surfaces = FACES.map((face, f) => ({ f, R: face.r, U: face.u, V: face.n, angle: 0, goal: 0, tiles: [] }));
 
   for (let i = -1; i <= 1; i++)
     for (let j = -1; j <= 1; j++)
@@ -134,9 +145,10 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
           const slot = (1 - p.dot(face.u)) * 3 + (p.dot(face.r) + 1);
           const tile = new THREE.Mesh(tileGeo, new THREE.MeshBasicMaterial({ map: maps[f][slot], toneMapped: false }));
           tile.quaternion.setFromRotationMatrix(face.basis);
-          tile.userData = { ...specs[f][slot], tile: true, n: face.n, lift: 0, bright: 0.88 };
+          tile.userData = { ...specs[f][slot], tile: true, n: face.n, lift: 0, bright: 0.88, slot, src: slot, q0: tile.quaternion.clone() };
           cubelet.add(tile);
           tiles.push(tile);
+          surfaces[f].tiles.push(tile);
         });
       }
 
@@ -156,6 +168,10 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
       wall.quaternion.setFromRotationMatrix(face.inside);
       world.add(wall);
       if (!section) return;
+      // The pictures hang on a layer that turns about the wall's centre.
+      const layer = new THREE.Group();
+      world.add(layer);
+      surfaces.push({ f, R: face.r.clone().negate(), U: face.u, V: face.n.clone().negate(), angle: 0, goal: 0, tiles: [], layer });
       specs[f].forEach((spec, slot) => {
         if (spec.kind === 'empty') return;
         // Same 3×3 layout as the cube face, as seen from inside.
@@ -173,7 +189,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
         pic.position.z = 0.16;
         pic.userData = { ...spec, tile: true, holder, base, n: face.n, lift: 0, bright: 0.88 };
         holder.add(shadow, back, pic);
-        world.add(holder);
+        layer.add(holder);
         frames.push(pic);
       });
     });
@@ -207,8 +223,40 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
       if (z > bestZ) { bestZ = z; best = i; }
     });
     active = sections[best] ? best : null;
-    targetQ.copy(active === null ? HOME_Q : FACES[best].q);
+    targetQ.copy(active === null ? HOME_Q : nearestRoll(best, q));
+    turnContent();
     onSnap(active);
+  }
+
+  /** Turn the facing section's content upright on screen; on the home view, every face's. */
+  function turnContent() {
+    if (active === null) FACES.forEach((face, f) => turnFace(f, face.u));
+    else turnFace(active, AY.clone().applyQuaternion(targetQ.clone().invert())); // screen up, in cube coordinates
+  }
+
+  /** Give face f's content its top towards `up` (one of the face's ±r, ±u). */
+  function turnFace(f, up) {
+    for (const s of surfaces) {
+      if (s.f !== f) continue;
+      const turn = Math.atan2(V(0, 0, 0).crossVectors(s.U, up).dot(s.V), s.U.dot(up));
+      let delta = turn - s.goal;
+      delta -= TAU * Math.round(delta / TAU);
+      if (Math.abs(delta) < 1e-6) continue;
+      s.goal += delta;
+      if (reduceMotion) s.angle = s.goal;
+      // Tiles stay on their cubelets, so they swap what they show: each takes
+      // the content that turning the face's layout brings to its slot.
+      const c = Math.round(Math.cos(turn)), sn = Math.round(Math.sin(turn));
+      for (const tile of s.tiles) {
+        const d = tile.userData, col = (d.slot % 3) - 1, row = 1 - Math.floor(d.slot / 3);
+        const src = (1 - (row * c - col * sn)) * 3 + (col * c + row * sn) + 1;
+        for (const key of Object.keys(specs[f][d.src])) delete d[key];
+        Object.assign(d, specs[f][src]);
+        d.src = src;
+        tile.material.map = maps[f][src];
+        if (tile === hovered) onHover(d);
+      }
+    }
   }
 
   /** What is under the pointer: the cube (on top) first, then a wall picture. */
@@ -321,7 +369,8 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
     if (drag?.moved) camGoal.set(0, 0, 0);
     else if (!n) camGoal.copy(fwd).multiplyScalar(-ROOM * 0.75);
-    else if (focus) camGoal.copy(focus.userData.base).addScaledVector(n, -fit(FRAME / 2 + 0.3, 0.6));
+    else if (focus) camGoal.copy(focus.userData.base).applyQuaternion(focus.userData.holder.parent.quaternion)
+      .addScaledVector(n, -fit(FRAME / 2 + 0.3, 0.6));
     else camGoal.copy(n).multiplyScalar(ROOM - fit(FRAME_GAP + FRAME / 2 + 0.3, 0.92));
     camera.position.lerp(camGoal, reduceMotion ? 1 : damp(2.5, dt));
     camera.quaternion.copy(displayQ).invert().multiply(FLIP);
@@ -372,6 +421,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   /* ---------- frame loop ---------- */
 
   const timer = new THREE.Timer();
+  const spin = new THREE.Quaternion();
   let raf = 0;
 
   function frame(now) {
@@ -385,6 +435,14 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     tilt.x += ((follow ? pointer.ndc.x : 0) - tilt.x) * damp(3, dt);
     tilt.y += ((follow ? pointer.ndc.y : 0) - tilt.y) * damp(3, dt);
     displayQ.copy(rot(AX, -tilt.y * 0.07)).multiply(rot(AY, tilt.x * 0.1 + wobble)).multiply(baseQ);
+
+    // Faces' content easing to its turn.
+    for (const s of surfaces) {
+      s.angle += (s.goal - s.angle) * damp(8, dt);
+      spin.setFromAxisAngle(AZ, s.angle);
+      if (s.layer) s.layer.quaternion.setFromAxisAngle(s.V, s.angle);
+      for (const tile of s.tiles) tile.quaternion.multiplyQuaternions(tile.userData.q0, spin);
+    }
 
     // Assemble the cubelets after load.
     for (const c of cubelets) {
@@ -435,7 +493,8 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     setSection(index, project = null) {
       active = index;
       focusProject = project;
-      targetQ.copy(index === null ? HOME_Q : FACES[index].q);
+      targetQ.copy(index === null ? HOME_Q : nearestRoll(index, targetQ));
+      turnContent();
     },
     /** Turn by a quarter: dx/dy are -1, 0 or 1, as seen on the cube. In the room, dx means look left/right. */
     step(dx, dy) {
