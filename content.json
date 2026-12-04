@@ -273,13 +273,11 @@
           "id": "flash-to-threejs",
           "title": "From Flash to three.js",
           "kicker": "Post",
-          "summary": "Rebuilding a 2010 Flash project as this page. PLACEHOLDER: write the post or remove it."
-        },
-        {
-          "id": "post-2",
-          "title": "Post title",
-          "kicker": "Example",
-          "summary": "PLACEHOLDER: replace this entry in /admin."
+          "summary": "Rebuilding a 2010 Flash project as this page.",
+          "description": "Oh… I will write it i promise!",
+          "tags": [
+            "dev-blog"
+          ]
         }
       ]
     },
