@@ -102,15 +102,13 @@
           ]
         },
         {
-          "id": "icube-2010",
-          "title": "iCube v0.2",
-          "kicker": "2010",
-          "summary": "A 3D interface experiment: a 3×3×3 cube of clickable boxes inside a room, used to step through a presentation.",
-          "description": "Built for a university course at SPbSTU with Flex 4, ActionScript 3 and the Alternativa3D engine, and run in Flash Player.\n\nFlash is gone, so the cube you are turning now is its rebuild in three.js.",
+          "id": "tgmf",
+          "title": "tgmf.st",
+          "kicker": "2026",
+          "summary": "A 3D interface experiment: a 3×3×3 cube of clickable boxes inside a room presents my portfolio and hobbies",
+          "description": "Three.js scene with a sticky navigation",
           "tags": [
-            "Flex 4",
-            "ActionScript 3",
-            "Alternativa3D"
+            "three.js"
           ]
         }
       ]
