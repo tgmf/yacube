@@ -167,17 +167,10 @@
       ]
     },
     {
-      "id": "automations",
+      "id": "games",
       "title": "Games and playables",
       "color": "#5b7cff",
-      "blurb": "Bots, scheduled jobs and workflows that take routine work off people’s hands.",
-      "projects": []
-    },
-    {
-      "id": "personal",
-      "title": "Personal projects",
-      "color": "#ffc23d",
-      "blurb": "Games, apps and stories I make on my own.",
+      "blurb": "Browser games and tabletop worlds I design and build.",
       "projects": [
         {
           "id": "all-cats-fear-water",
@@ -191,6 +184,33 @@
             "Solid"
           ]
         },
+        {
+          "id": "not-a-tron-game",
+          "title": "Not-a-Tron-Game",
+          "kicker": "Racing game",
+          "summary": "A light-cycle PvP survival racer with instant turns, trail walls and a speed boost for riding close to danger.",
+          "tags": [
+            "Three.js",
+            "Vue.js",
+            "TypeScript",
+            "Pinia"
+          ]
+        },
+        {
+          "id": "shambala",
+          "title": "Shambala",
+          "kicker": "Tabletop RPG",
+          "summary": "A 1750 Bengal campaign module for D&D 2024: Spanish mercenaries search for Shambala across colonial Bengal and the Himalayas.",
+          "description": "Loyalty and corruption mechanics that any game master can run."
+        }
+      ]
+    },
+    {
+      "id": "personal",
+      "title": "Personal projects",
+      "color": "#ffc23d",
+      "blurb": "Apps, toys and stories I make on my own.",
+      "projects": [
         {
           "id": "hand-of-liahim",
           "title": "The Hand of Liahim",
@@ -219,30 +239,11 @@
           ]
         },
         {
-          "id": "not-a-tron-game",
-          "title": "Not-a-Tron-Game",
-          "kicker": "Racing game",
-          "summary": "A light-cycle PvP survival racer with instant turns, trail walls and a speed boost for riding close to danger.",
-          "tags": [
-            "Three.js",
-            "Vue.js",
-            "TypeScript",
-            "Pinia"
-          ]
-        },
-        {
           "id": "all-cats-fear-water-novels",
           "title": "All Cats Fear Water: the novels",
           "kicker": "Novel series",
           "summary": "A fantasy series about cats under a 4,000-year-old magical system that suppresses free thought; the world behind the game.",
           "description": "Book 1 is in development."
-        },
-        {
-          "id": "shambala",
-          "title": "Shambala",
-          "kicker": "Tabletop RPG",
-          "summary": "A 1750 Bengal campaign module for D&D 2024: Spanish mercenaries search for Shambala across colonial Bengal and the Himalayas.",
-          "description": "Loyalty and corruption mechanics that any game master can run."
         }
       ]
     },
