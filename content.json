@@ -189,7 +189,7 @@
           ]
         },
         {
-          "id": "not-a-tron-game",
+          "id": "not-a-tron",
           "title": "Not-a-Tron-Game",
           "kicker": "Racing game",
           "summary": "A light-cycle PvP survival racer with instant turns, trail walls and a speed boost for riding close to danger.",
@@ -198,6 +198,12 @@
             "Vue.js",
             "TypeScript",
             "Pinia"
+          ],
+          "links": [
+            {
+              "label": "Play online",
+              "url": "https://notatron.tgmf.st"
+            }
           ]
         },
         {
