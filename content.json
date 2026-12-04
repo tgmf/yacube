@@ -288,7 +288,7 @@
           "id": "telegram",
           "title": "Telegram",
           "kicker": "Chat",
-          "summary": "@your-handle (PLACEHOLDER)",
+          "summary": "@tgmf",
           "links": [
             {
               "label": "Open Telegram",
