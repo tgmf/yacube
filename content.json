@@ -1,10 +1,10 @@
 {
   "site": {
-    "name": "tgmf",
-    "title": "tgmf — websites, integrations, automations",
+    "name": "tgmf.st",
+    "title": "tgmf.st — websites, integrations, automations",
     "tagline": "Websites, business integrations, automations and games.",
     "intro": "Each face of the cube is a part of my work. Turn it to look around, or pick a section on the left.",
-    "view": "cube"
+    "view": "room"
   },
   "sections": [
     {
