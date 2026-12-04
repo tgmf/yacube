@@ -28,13 +28,15 @@ $('.sections ul').innerHTML = sections
 
 // 'cube': sections on the faces of a cube. 'room': sections on the inner walls
 // of a room, steered with a small cube. Order of precedence: ?view= in the
-// address, the visitor's last choice, the site default.
+// address, the visitor's last choice, then the cube on phones and the site
+// default elsewhere.
 const VIEWS = ['cube', 'room'];
 const HINTS = {
   cube: 'Drag the cube or use <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> to turn it. Click a tile to open it, <kbd>Esc</kbd> to go back.',
   room: 'Drag to look around, or turn the small cube. <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> turn to the next wall. Click a picture to open it, <kbd>Esc</kbd> to go back.',
 };
-let view = [new URLSearchParams(location.search).get('view'), localStorage.getItem('view'), site.view]
+const phone = matchMedia('(max-width: 820px)').matches; // the layout's phone breakpoint, in style.css
+let view = [new URLSearchParams(location.search).get('view'), localStorage.getItem('view'), phone ? 'cube' : site.view]
   .find((v) => VIEWS.includes(v)) ?? 'cube';
 
 let createScene = null;

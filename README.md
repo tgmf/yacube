@@ -9,7 +9,7 @@ It rebuilds iCube v0.2, a 2010 Flash interface experiment, in [three.js](https:/
 - **Cube**: sections on the outer faces of a 3×3 cube.
 - **Room**: sections on the inner walls of a room, steered with a small cube in the corner.
 
-Visitors switch with the buttons next to the name, and the choice is remembered. `?view=cube` or `?view=room` in the address overrides it, and `site.view` in `content.json` sets the default.
+Visitors switch with the buttons next to the name, and the choice is remembered. `?view=cube` or `?view=room` in the address overrides it, and `site.view` in `content.json` sets the default on wide screens. Phones and windows up to 820px wide start with the cube.
 
 Without WebGL the page falls back to the side panel and the project drawer, which hold the same content.
 

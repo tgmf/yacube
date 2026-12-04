@@ -377,7 +377,7 @@ function renderMain() {
         choice('Default view', data.site, 'view', [
           ['cube', 'Cube: projects on the faces of a cube'],
           ['room', 'Room: projects on the walls inside a big cube'],
-        ], 'What first-time visitors see. Visitors can switch, and their choice is remembered.'),
+        ], 'What first-time visitors see on wide screens; phones start with the cube. Visitors can switch, and their choice is remembered.'),
       ),
     );
     return;
