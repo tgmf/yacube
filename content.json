@@ -64,6 +64,12 @@
             "WordPress",
             "WPBakery",
             "PHP"
+          ],
+          "links": [
+            {
+              "label": "Visit nycpros.com",
+              "url": "https://nycpros.com"
+            }
           ]
         },
         {
@@ -97,7 +103,7 @@
           "links": [
             {
               "label": "Staging preview",
-              "url": "https://cofix.tgmf.st"
+              "url": "https://cofix2.tgmf.st"
             }
           ]
         },
@@ -124,7 +130,7 @@
           "title": "ShowMe Group",
           "kicker": "Real estate",
           "summary": "Every lead from every channel lands in one CRM and reaches the right person automatically.",
-          "description": "Client: real estate group with sales, rentals and furnishing (New Form) departments · Role: integration developer\n\n• Connected booking platforms (Airbnb, Booking.com, Trip.com), several landing pages and the main company sites to one CRM\n\n• Automated messaging between brokers, owners and tenants, with leads routed and handed over across departments\n\n• No manual relaying: inquiries, follow-ups and handovers run on their own\n\nSee also: New Form (Websites), the group’s furnishing brand and its website.",
+          "description": "Client: real estate group with sales, rentals and furnishing (New Form) departments · Role: integration developer\n\n• Connected booking platforms (Airbnb, Booking.com, Tripadvisor.com, etc.), multiple landing pages and the main company sites to one CRM\n\n• Automated messaging between brokers, owners and tenants, with leads routed and handed over across departments\n\n• No manual relaying: inquiries, follow-ups and handovers run on their own\n\nSee also: New Form (Websites), the group’s furnishing brand and its website.",
           "tags": [
             "CRM API (monday.com)",
             "Custom integration API",
