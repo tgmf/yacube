@@ -64,6 +64,12 @@
             "WordPress",
             "WPBakery",
             "PHP"
+          ],
+          "links": [
+            {
+              "label": "Visit nycpros.com",
+              "url": "https://nycpros.com"
+            }
           ]
         },
         {
