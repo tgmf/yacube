@@ -477,6 +477,7 @@ function renderProject() {
     tagsField(p),
     imageField(p),
     linksField(p),
+    directField(p),
   );
 }
 
@@ -515,6 +516,16 @@ function imageField(p) {
       ? `${p.image}${pending.has(p.image) ? ' (uploaded when you save)' : ''}`
       : 'Optional. Shown on the tile and at the top of the project panel. Square pictures fit tiles best.'),
   );
+}
+
+function directField(p) {
+  const box = h('input', { type: 'checkbox', checked: !!p.direct });
+  box.addEventListener('change', () => {
+    if (box.checked) p.direct = true;
+    else delete p.direct;
+    changed();
+  });
+  return h('label', { class: 'check' }, box, 'Open the first link straight from the tile, without the project panel');
 }
 
 function linksField(p) {

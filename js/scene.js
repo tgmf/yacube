@@ -14,9 +14,9 @@ const FIT_FILL = 0.8;      // share of the stage's shorter side the cube may fil
 const ROOM = 10;           // half the room's edge
 const FRAME = 4;           // edge of a picture on a wall
 const FRAME_GAP = 5;       // distance between picture centres
-const NAV_SHARE = 0.28;    // nav cube height as a share of the window height
+const NAV_SHARE = 0.34;    // nav cube height as a share of the window height
 const NAV_EXTENT = 5;      // world size that must fit the nav cube space: its 3.24 face, or about 5 when seen corner-on
-const NAV_MARGIN = 20;     // px between the nav cube and the stage's bottom-right corner
+const NAV_MARGIN = 40;     // px between the nav cube's outline and the stage's right and bottom edges
 const NAV_MAX_LAG = 0.16;  // radians the nav cube may fall behind, so it never leaves the screen
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -212,6 +212,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   let drag = null;
   let wobble = 0;
   let navPlaced = false;
+  const navEdge = new THREE.Vector2(); // px from the nav cube's centre to its outline's right and bottom
   const tilt = { x: 0, y: 0 };
   const pointer = { ndc: new THREE.Vector2(), inside: false, mouse: true };
   const raycaster = new THREE.Raycaster();
@@ -383,7 +384,8 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     const r = view.rect;
     const size = Math.min(NAV_SHARE * view.h, 0.4 * r.width, 0.45 * r.height);
     const toNdc = (x, y) => tmp.set((x / view.w) * 2 - 1, -(y / view.h) * 2 + 1, 0.5);
-    goalDir.copy(toNdc(r.right - NAV_MARGIN - size / 2, r.bottom - NAV_MARGIN - size / 2))
+    if (!navPlaced) navEdge.setScalar(size / 2);
+    goalDir.copy(toNdc(r.right - NAV_MARGIN - navEdge.x, r.bottom - NAV_MARGIN - navEdge.y))
       .unproject(camera).sub(camera.position).normalize();
     // No lag while the cube itself is being dragged: it stays under the pointer.
     const first = !navPlaced;
@@ -406,6 +408,21 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     prevPos.copy(pivot.position);
     pivot.position.copy(tmp).multiplyScalar(dist / -tmp.z);
     pivot.quaternion.copy(displayQ);
+
+    // How far the outline reaches right of and below the centre, as turned and
+    // seen in perspective now, so the next frame's goal puts that edge, not the
+    // centre, at the margin. Kept while the cube is dragged, so it stays under the pointer.
+    if (!drag?.onCube) {
+      const toPx = (p) => (p.project(cubeCamera), [(p.x + 1) / 2 * view.w, (1 - p.y) / 2 * view.h]);
+      const [cx, cy] = toPx(tmp.copy(pivot.position));
+      let right = -Infinity, bottom = -Infinity;
+      for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
+        const [px, py] = toPx(tmp.set(x, y, z).multiplyScalar(PITCH + 0.5).applyQuaternion(displayQ).add(pivot.position));
+        right = Math.max(right, px);
+        bottom = Math.max(bottom, py);
+      }
+      navEdge.set(right - cx, bottom - cy);
+    }
 
     // Cubelets trail by how far the cube just moved on screen.
     invQ.copy(pivot.quaternion).invert();

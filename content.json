@@ -236,6 +236,12 @@
           "tags": [
             "HTML5 Canvas",
             "JavaScript"
+          ],
+          "links": [
+            {
+              "label": "Open polaris.tgmf.st",
+              "url": "https://polaris.tgmf.st"
+            }
           ]
         },
         {
@@ -283,7 +289,8 @@
               "label": "Send an email",
               "url": "mailto:2.tagmf@gmail.com"
             }
-          ]
+          ],
+          "direct": true
         },
         {
           "id": "telegram",
@@ -295,7 +302,8 @@
               "label": "Open Telegram",
               "url": "https://t.me/stgmf"
             }
-          ]
+          ],
+          "direct": true
         },
         {
           "id": "github",
@@ -307,7 +315,8 @@
               "label": "Open GitHub",
               "url": "https://github.com/tgmf"
             }
-          ]
+          ],
+          "direct": true
         },
         {
           "id": "linkedin",
@@ -319,7 +328,8 @@
               "label": "Open LinkedIn",
               "url": "https://www.linkedin.com/in/tgtak"
             }
-          ]
+          ],
+          "direct": true
         }
       ]
     }

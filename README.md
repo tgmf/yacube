@@ -78,6 +78,7 @@ Everything on the site comes from `content.json`:
 - A face has eight project tiles around the section title. A section with more than eight projects shows the first seven and a "+N more" tile; all of them appear in the side list.
 - IDs may use only `a–z`, `0–9` and single dashes, and must be unique within their list.
 - The first link is the main button in the drawer.
+- `"direct": true` on a project makes its tile and side-list entry open the first link straight away, without the drawer. Contacts use it.
 
 ## Admin
 
