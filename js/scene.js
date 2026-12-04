@@ -14,7 +14,7 @@ const FIT_FILL = 0.8;      // share of the stage's shorter side the cube may fil
 const ROOM = 10;           // half the room's edge
 const FRAME = 4;           // edge of a picture on a wall
 const FRAME_GAP = 5;       // distance between picture centres
-const NAV_SHARE = 0.34;    // nav cube height as a share of the window height
+const NAV_SHARE = 0.48;    // nav cube size as a share of the stage's shorter side
 const NAV_EXTENT = 5;      // world size that must fit the nav cube space: its 3.24 face, or about 5 when seen corner-on
 const NAV_MARGIN = 40;     // px between the nav cube's outline and the stage's right and bottom edges
 const NAV_MAX_LAG = 0.16;  // radians the nav cube may fall behind, so it never leaves the screen
@@ -453,7 +453,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     // camera eases after the corner's direction, and each cubelet trails a
     // little on its own, so turning the view makes it drift and catch up.
     const r = view.rect;
-    const size = Math.min(NAV_SHARE * view.h, 0.4 * r.width, 0.45 * r.height);
+    const size = NAV_SHARE * Math.min(r.width, r.height);
     const toNdc = (x, y) => tmp.set((x / view.w) * 2 - 1, -(y / view.h) * 2 + 1, 0.5);
     if (!navPlaced) navEdge.setScalar(size / 2);
     goalDir.copy(toNdc(r.right - NAV_MARGIN - navEdge.x, r.bottom - NAV_MARGIN - navEdge.y))
