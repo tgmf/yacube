@@ -312,11 +312,11 @@
           "id": "linkedin",
           "title": "LinkedIn",
           "kicker": "Work",
-          "summary": "linkedin.com/in/your-handle (PLACEHOLDER)",
+          "summary": "linkedin.com/in/tgtak",
           "links": [
             {
               "label": "Open LinkedIn",
-              "url": "https://www.linkedin.com/in/your-handle"
+              "url": "https://www.linkedin.com/in/tgtak"
             }
           ]
         }
