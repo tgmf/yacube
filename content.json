@@ -14,6 +14,94 @@
       "blurb": "Sites and web apps I have designed and built.",
       "projects": [
         {
+          "id": "new-form",
+          "title": "New Form",
+          "kicker": "Furnishing",
+          "summary": "Took over a buggy inherited website, stabilized it and wired its leads into the CRM.",
+          "description": "Client: ShowMe Group’s apartment furnishing brand, Dubai · Role: development and maintenance\n\n• Fixed and extended the inherited codebase with new frontend components\n\n• Feedback and mailing through Google APIs; leads from the site forwarded to monday.com\n\n• Server and container upgrades\n\nSee also: ShowMe Group (Business integrations), the CRM and communication system this site feeds into.",
+          "tags": [
+            "Django",
+            "Wagtail",
+            "React",
+            "Docker"
+          ],
+          "links": [
+            {
+              "label": "Visit newform.ae",
+              "url": "https://newform.ae"
+            }
+          ]
+        },
+        {
+          "id": "bncb",
+          "title": "bncb.ru",
+          "kicker": "Business club",
+          "summary": "A fast, animated website that the client’s team runs entirely from the CMS.",
+          "description": "Client: business club and commercial real estate developer, Moscow · Role: full-stack developer, from frontend to hosting\n\n• Every section editable in the CMS: hero, figures, awards, team, testimonials, materials\n\n• Before/after render comparison slider and 360° panoramas of the properties\n\n• Lead forms with UTM tracking and privacy-friendly spam protection (no third-party CAPTCHA)\n\n• Docker-based deployment, SSL and ongoing maintenance",
+          "tags": [
+            "Next.js 15",
+            "TypeScript",
+            "Tailwind CSS",
+            "GSAP",
+            "Framer Motion",
+            "Bitrix (headless)",
+            "Docker"
+          ],
+          "links": [
+            {
+              "label": "Visit bncb.ru",
+              "url": "https://bncb.ru"
+            }
+          ]
+        },
+        {
+          "id": "nycpros",
+          "title": "NYCPros",
+          "kicker": "Orthodontics",
+          "summary": "A component library that lets clinic admins edit any page without breaking the brand.",
+          "description": "Client: orthodontic and prosthodontic clinics, New York · Role: WordPress developer\n\n• 12+ custom, reusable WPBakery elements built in three months, covering every mockup and user scenario\n\n• One consistent design system: admins rearrange and update pages freely, the branding stays intact\n\n• Content updates without a developer",
+          "tags": [
+            "WordPress",
+            "WPBakery",
+            "PHP"
+          ]
+        },
+        {
+          "id": "andesign",
+          "title": "andesign.ru",
+          "kicker": "Architecture",
+          "summary": "From an Adobe XD mockup to a fully editable headless site with seamless page transitions.",
+          "description": "Client: architecture agency, Moscow · Role: sole developer, from the provided mockups to launch\n\n• Faithful build of the agency’s XD design with smooth CSS animation and page transitions\n\n• Headless WordPress, so the agency edits all content itself",
+          "tags": [
+            "Vue.js",
+            "WordPress (headless)"
+          ],
+          "links": [
+            {
+              "label": "Visit andesign.ru",
+              "url": "https://andesign.ru"
+            }
+          ]
+        },
+        {
+          "id": "cofix",
+          "title": "Cofix",
+          "kicker": "Coffee chain",
+          "summary": "A brand site for a coffee chain, with menus that update themselves from the point-of-sale system.",
+          "description": "Client: coffee chain · Role: full-stack developer, contract to launch\n\n• Approved design implemented in full and deployed\n\n• Per-city menus synced from the iiko POS: daily updates plus an on-demand refresh, images from a CDN\n\n• Mail and content settings the client manages without a developer\n\ncofix.tgmf.st is a staging preview until the client’s public release.",
+          "tags": [
+            "React",
+            "Bitrix (headless, REST API)",
+            "iiko integration"
+          ],
+          "links": [
+            {
+              "label": "Staging preview",
+              "url": "https://cofix.tgmf.st"
+            }
+          ]
+        },
+        {
           "id": "icube-2010",
           "title": "iCube v0.2",
           "kicker": "2010",
@@ -24,37 +112,6 @@
             "ActionScript 3",
             "Alternativa3D"
           ]
-        },
-        {
-          "id": "company-site",
-          "title": "Company website",
-          "kicker": "Example",
-          "summary": "PLACEHOLDER: replace this entry in /admin.",
-          "tags": [
-            "Design",
-            "CMS"
-          ]
-        },
-        {
-          "id": "online-store",
-          "title": "Online store",
-          "kicker": "Example",
-          "summary": "PLACEHOLDER: replace this entry in /admin.",
-          "tags": [
-            "E-commerce"
-          ]
-        },
-        {
-          "id": "landing-page",
-          "title": "Product landing page",
-          "kicker": "Example",
-          "summary": "PLACEHOLDER: replace this entry in /admin."
-        },
-        {
-          "id": "dashboard",
-          "title": "Client dashboard",
-          "kicker": "Example",
-          "summary": "PLACEHOLDER: replace this entry in /admin."
         }
       ]
     },
@@ -65,31 +122,16 @@
       "blurb": "Connecting the systems a business already uses so data moves without copy and paste.",
       "projects": [
         {
-          "id": "crm-accounting",
-          "title": "CRM ↔ accounting sync",
-          "kicker": "Example",
-          "summary": "PLACEHOLDER: replace this entry in /admin.",
+          "id": "showme-group",
+          "title": "ShowMe Group",
+          "kicker": "Real estate",
+          "summary": "Every lead from every channel lands in one CRM and reaches the right person automatically.",
+          "description": "Client: real estate group with sales, rentals and furnishing (New Form) departments · Role: integration developer\n\n• Connected booking platforms (Airbnb, Booking.com, Trip.com), several landing pages and the main company sites to one CRM\n\n• Automated messaging between brokers, owners and tenants, with leads routed and handed over across departments\n\n• No manual relaying: inquiries, follow-ups and handovers run on their own\n\nSee also: New Form (Websites), the group’s furnishing brand and its website.",
           "tags": [
-            "API"
+            "CRM API (monday.com)",
+            "Custom integration API",
+            "Platform APIs"
           ]
-        },
-        {
-          "id": "payments",
-          "title": "Payment gateway integration",
-          "kicker": "Example",
-          "summary": "PLACEHOLDER: replace this entry in /admin."
-        },
-        {
-          "id": "marketplace",
-          "title": "Marketplace order import",
-          "kicker": "Example",
-          "summary": "PLACEHOLDER: replace this entry in /admin."
-        },
-        {
-          "id": "erp-bridge",
-          "title": "ERP data bridge",
-          "kicker": "Example",
-          "summary": "PLACEHOLDER: replace this entry in /admin."
         }
       ]
     },
@@ -100,51 +142,108 @@
       "blurb": "Bots, scheduled jobs and workflows that take routine work off people’s hands.",
       "projects": [
         {
-          "id": "telegram-bot",
-          "title": "Telegram bot",
-          "kicker": "Example",
-          "summary": "PLACEHOLDER: replace this entry in /admin.",
+          "id": "8rook",
+          "title": "8rook",
+          "kicker": "Own product",
+          "summary": "Telegram assistants for business: launch one for hiring, bookings or lead qualification in days, not months.",
+          "description": "Client: own B2B product · Role: co-founder, lead developer\n\n• Visual drag-and-drop editor for building conversation flows without code\n\n• Interview and appointment booking across time zones, bulk messaging, automatic reminders\n\n• AI screening of candidate answers and reports straight to Google Sheets\n\n• Partner program for agencies: resell under your contract or refer clients for commission",
           "tags": [
-            "Bot"
+            "PHP",
+            "MariaDB",
+            "Telegram Bot API",
+            "Google Vertex AI (Gemini)"
+          ],
+          "links": [
+            {
+              "label": "Visit 8rook.com",
+              "url": "https://8rook.com"
+            }
           ]
         },
         {
-          "id": "reports",
-          "title": "Weekly report generator",
-          "kicker": "Example",
-          "summary": "PLACEHOLDER: replace this entry in /admin."
-        },
-        {
-          "id": "inbox-triage",
-          "title": "Inbox triage workflow",
-          "kicker": "Example",
-          "summary": "PLACEHOLDER: replace this entry in /admin."
+          "id": "bc-loyalty-bot",
+          "title": "BC Loyalty Bot",
+          "kicker": "Loyalty program",
+          "summary": "Club managers update member offers in a spreadsheet; members see them in Telegram right away.",
+          "description": "Client: business club loyalty program · Role: developer\n\n• Telegram bot fed from Google Sheets, with an admin mode and access control\n\n• Stateless design: nothing stored server-side, so almost nothing to maintain\n\n• Admin guide written for the non-technical content team",
+          "tags": [
+            "Python",
+            "Telegram Bot API",
+            "Google Sheets API"
+          ]
         }
       ]
     },
     {
-      "id": "games",
-      "title": "Games",
+      "id": "personal",
+      "title": "Personal projects",
       "color": "#ffc23d",
-      "blurb": "Small games and playable experiments.",
+      "blurb": "Games, apps and stories I make on my own.",
       "projects": [
         {
-          "id": "puzzle",
-          "title": "Browser puzzle game",
-          "kicker": "Example",
-          "summary": "PLACEHOLDER: replace this entry in /admin."
+          "id": "all-cats-fear-water",
+          "title": "All Cats Fear Water",
+          "kicker": "Browser game",
+          "summary": "A timeline-sculpting game in which you play a mind-control system steering cat heroes who don’t quite obey.",
+          "description": "You scrub through the story’s timeline, change a moment, watch the consequences, then rewind and try again.\n\nStatus: browser demo in development. Open to: animators and dialogue writers.",
+          "tags": [
+            "three.js",
+            "TypeScript",
+            "Solid"
+          ]
         },
         {
-          "id": "game-jam",
-          "title": "Game jam entry",
-          "kicker": "Example",
-          "summary": "PLACEHOLDER: replace this entry in /admin."
+          "id": "hand-of-liahim",
+          "title": "The Hand of Liahim",
+          "kicker": "Tarot reader",
+          "summary": "A tarot web app with five spreads, three historical deck styles from public archives, Russian localization and optional AI readings.",
+          "tags": [
+            "HTML",
+            "JavaScript",
+            "GitHub Pages"
+          ],
+          "links": [
+            {
+              "label": "Open liahim.tgmf.st",
+              "url": "https://liahim.tgmf.st"
+            }
+          ]
         },
         {
-          "id": "prototype-3d",
-          "title": "3D prototype",
-          "kicker": "Example",
-          "summary": "PLACEHOLDER: replace this entry in /admin."
+          "id": "polaris",
+          "title": "Polaris",
+          "kicker": "Screensaver",
+          "summary": "A rotating night sky with an aurora drawn the way real ones behave, tuned to stay light on the GPU.",
+          "tags": [
+            "HTML5 Canvas",
+            "JavaScript"
+          ]
+        },
+        {
+          "id": "not-a-tron-game",
+          "title": "Not-a-Tron-Game",
+          "kicker": "Racing game",
+          "summary": "A light-cycle PvP survival racer with instant turns, trail walls and a speed boost for riding close to danger.",
+          "tags": [
+            "Three.js",
+            "Vue.js",
+            "TypeScript",
+            "Pinia"
+          ]
+        },
+        {
+          "id": "all-cats-fear-water-novels",
+          "title": "All Cats Fear Water: the novels",
+          "kicker": "Novel series",
+          "summary": "A fantasy series about cats under a 4,000-year-old magical system that suppresses free thought; the world behind the game.",
+          "description": "Book 1 is in development."
+        },
+        {
+          "id": "shambala",
+          "title": "Shambala",
+          "kicker": "Tabletop RPG",
+          "summary": "A 1750 Bengal campaign module for D&D 2024: Spanish mercenaries search for Shambala across colonial Bengal and the Himalayas.",
+          "description": "Loyalty and corruption mechanics that any game master can run."
         }
       ]
     },
