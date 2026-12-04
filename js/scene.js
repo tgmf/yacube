@@ -230,16 +230,15 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     onSnap(active);
   }
 
-  /** Turn the facing section's content upright on screen; on the home view, every face's. */
+  /** Screen up, in cube coordinates, once the cube has turned to where it is going. */
+  const screenUp = () => AY.clone().applyQuaternion(targetQ.clone().invert());
+
+  /** Turn the facing section's content upright on screen; on the home view, every face's.
+   * Walls turn now; the cube twists once it comes to rest (see playTwists). */
   function turnContent() {
-    const up = AY.clone().applyQuaternion(targetQ.clone().invert()); // screen up, in cube coordinates
-    if (active === null) {
-      FACES.forEach((face, f) => turnWall(f, face.u));
-      while (moves.length) undoMove();
-    } else {
-      turnWall(active, up);
-      settle(active, up);
-    }
+    if (active === null) FACES.forEach((face, f) => turnWall(f, face.u));
+    else turnWall(active, screenUp());
+    unsettled = true;
   }
 
   /** Angle about face f's normal that turns its up to `up` (one of the face's ±r, ±u). */
@@ -262,6 +261,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   // is in order again, then twists it upright; the home view undoes them all.
   const moves = []; // twists made and not undone, oldest first: { f, a }
   const queue = []; // twists still to play on screen: { f, a, k }
+  let unsettled = false; // the cube has been sent somewhere and has not yet put its twists right there
   const TWIST_TIME = 0.5; // seconds for one twist; quicker when several are waiting
   const ease = (k) => (k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2);
   const gridM = new THREE.Matrix4();
@@ -313,10 +313,18 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     makeMove(f, turnTo(FACES[f].u, FACES[f].n, up) - faceTurn(f));
   }
 
-  /** Play queued twists one at a time, each once the cube has turned to where it is going. */
+  /** Play queued twists one at a time, each once the cube has turned to where it is going.
+   * Which twists are needed is decided only when the cube comes to rest with none left to
+   * play, so faces it merely passes on the way (keys pressed quickly) cost no twists. */
   function playTwists(dt) {
+    const resting = !drag && baseQ.angleTo(targetQ) < 0.1;
+    if (unsettled && resting && !queue.length) {
+      unsettled = false;
+      if (active === null) while (moves.length) undoMove();
+      else settle(active, screenUp());
+    }
     const m = queue[0];
-    if (!m || (m.k === 0 && (drag || baseQ.angleTo(targetQ) > 0.1))) return;
+    if (!m || (m.k === 0 && !resting)) return;
     m.k = reduceMotion ? 1 : Math.min(m.k + dt / (queue.length > 1 ? TWIST_TIME * 0.6 : TWIST_TIME), 1);
     if (m.k < 1) return;
     turnLayer('shown', m.f, m.a);
