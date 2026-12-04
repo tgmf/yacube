@@ -117,9 +117,9 @@
     },
     {
       "id": "integrations",
-      "title": "Business integrations",
+      "title": "Business integrations and automations",
       "color": "#2fc6d8",
-      "blurb": "Connecting the systems a business already uses so data moves without copy and paste.",
+      "blurb": "Connecting and automating the systems so data moves without copy and paste.",
       "projects": [
         {
           "id": "showme-group",
@@ -132,15 +132,7 @@
             "Custom integration API",
             "Platform APIs"
           ]
-        }
-      ]
-    },
-    {
-      "id": "automations",
-      "title": "Automations",
-      "color": "#5b7cff",
-      "blurb": "Bots, scheduled jobs and workflows that take routine work off people’s hands.",
-      "projects": [
+        },
         {
           "id": "8rook",
           "title": "8rook",
@@ -172,6 +164,15 @@
             "Google Sheets API"
           ]
         }
+      ]
+    },
+    {
+      "id": "automations",
+      "title": "Automations",
+      "color": "#5b7cff",
+      "blurb": "Bots, scheduled jobs and workflows that take routine work off people’s hands.",
+      "projects": [
+        
       ]
     },
     {
