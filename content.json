@@ -14,6 +14,24 @@
       "blurb": "Sites and web apps I have designed and built.",
       "projects": [
         {
+          "id": "cofix",
+          "title": "Cofix",
+          "kicker": "Coffee chain",
+          "summary": "A brand site for a coffee chain, with menus that update themselves from the point-of-sale system.",
+          "description": "Client: coffee chain · Role: full-stack developer, contract to launch\n\n• Approved design implemented in full and deployed\n\n• Per-city menus synced from the iiko POS: daily updates plus an on-demand refresh, images from a CDN\n\n• Mail and content settings the client manages without a developer\n\ncofix.tgmf.st is a staging preview until the client’s public release.",
+          "tags": [
+            "React",
+            "Bitrix (headless, REST API)",
+            "iiko integration"
+          ],
+          "links": [
+            {
+              "label": "Staging preview",
+              "url": "https://cofix2.tgmf.st"
+            }
+          ]
+        },
+        {
           "id": "new-form",
           "title": "New Form",
           "kicker": "Furnishing",
@@ -86,24 +104,6 @@
             {
               "label": "Visit andesign.ru",
               "url": "https://andesign.ru"
-            }
-          ]
-        },
-        {
-          "id": "cofix",
-          "title": "Cofix",
-          "kicker": "Coffee chain",
-          "summary": "A brand site for a coffee chain, with menus that update themselves from the point-of-sale system.",
-          "description": "Client: coffee chain · Role: full-stack developer, contract to launch\n\n• Approved design implemented in full and deployed\n\n• Per-city menus synced from the iiko POS: daily updates plus an on-demand refresh, images from a CDN\n\n• Mail and content settings the client manages without a developer\n\ncofix.tgmf.st is a staging preview until the client’s public release.",
-          "tags": [
-            "React",
-            "Bitrix (headless, REST API)",
-            "iiko integration"
-          ],
-          "links": [
-            {
-              "label": "Staging preview",
-              "url": "https://cofix2.tgmf.st"
             }
           ]
         },
