@@ -108,16 +108,6 @@
           ]
         },
         {
-          "id": "tgmf",
-          "title": "tgmf.st",
-          "kicker": "2026",
-          "summary": "A 3D interface experiment: a 3×3×3 cube of clickable boxes inside a room presents my portfolio and hobbies",
-          "description": "Three.js scene with a sticky navigation",
-          "tags": [
-            "three.js"
-          ]
-        },
-        {
           "id": "8rook",
           "title": "8rook",
           "summary": "Lively organic design for a business automation company",
@@ -131,6 +121,16 @@
           "tags": [
             "PHP",
             "Solid.js"
+          ]
+        },
+        {
+          "id": "tgmf",
+          "title": "tgmf.st",
+          "kicker": "2026",
+          "summary": "A 3D interface experiment: a 3×3×3 cube of clickable boxes inside a room presents my portfolio and hobbies",
+          "description": "Three.js scene with a sticky navigation",
+          "tags": [
+            "three.js"
           ]
         }
       ]
