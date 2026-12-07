@@ -118,8 +118,15 @@
           ]
         },
         {
-          "id": "8rook-com",
-          "title": "8rook.com"
+          "id": "8rook",
+          "title": "8rook",
+          "links": [
+            {
+              "label": "Visit 8rook.com",
+              "url": "https://8rook.com"
+            }
+          ],
+          "kicker": "Business automation"
         }
       ]
     },
