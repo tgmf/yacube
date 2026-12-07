@@ -34,8 +34,8 @@
         },
         {
           "id": "bncb",
-          "title": "bncb.ru",
-          "kicker": "Business club",
+          "title": "Business Club",
+          "kicker": "Commercial Real Estate",
           "summary": "A fast, animated website that the client’s team runs entirely from the CMS.",
           "description": "Client: business club and commercial real estate developer, Moscow · Role: full-stack developer, from frontend to hosting\n\n• Every section editable in the CMS: hero, figures, awards, team, testimonials, materials\n\n• Before/after render comparison slider and 360° panoramas of the properties\n\n• Lead forms with UTM tracking and privacy-friendly spam protection (no third-party CAPTCHA)\n\n• Docker-based deployment, SSL and ongoing maintenance",
           "tags": [
@@ -116,6 +116,10 @@
           "tags": [
             "three.js"
           ]
+        },
+        {
+          "id": "8rook-com",
+          "title": "8rook.com"
         }
       ]
     },
