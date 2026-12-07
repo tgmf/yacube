@@ -126,7 +126,11 @@
               "url": "https://8rook.com"
             }
           ],
-          "kicker": "Business automation"
+          "kicker": "Business automation",
+          "tags": [
+            "PHP",
+            "Solid.js"
+          ]
         }
       ]
     },
