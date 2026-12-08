@@ -317,6 +317,18 @@
           "direct": true
         },
         {
+          "id": "whatsapp",
+          "title": "WhatsApp",
+          "summary": "@tgmf.st",
+          "links": [
+            {
+              "label": "Open WhatsApp",
+              "url": "https://wa.me/995599755212"
+            }
+          ],
+          "kicker": "Chat"
+        },
+        {
           "id": "telegram",
           "title": "Telegram",
           "kicker": "Chat",
