@@ -18,7 +18,6 @@ const NAV_SHARE = 0.48;    // nav cube size as a share of the stage's shorter si
 const NAV_EXTENT = 5;      // world size that must fit the nav cube space: its 3.24 face, or about 5 when seen corner-on
 const NAV_MARGIN = 40;     // px between the nav cube's outline and the stage's right and bottom edges
 const NAV_MAX_LAG = 0.16;  // radians the nav cube may fall behind, so it never leaves the screen
-const FADE_TIME = 0.4;     // seconds for a nav cube tile to fade out and back in between its items and the walls
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -154,7 +153,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
           tiles.push(tile);
           if (room) {
             const own = { spec: specs[f][slot], map: maps[f][slot] };
-            faceTiles.push({ tile, f, slot, own, shown: own, next: null, k: 1 });
+            faceTiles.push({ tile, f, slot, own, shown: own });
           }
         });
       }
@@ -239,8 +238,8 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   }
 
   function show(e, content) {
-    const { n, lift, bright, fade } = e.tile.userData;
-    e.tile.userData = { ...content.spec, tile: true, n, lift, bright, fade };
+    const { n, lift, bright } = e.tile.userData;
+    e.tile.userData = { ...content.spec, tile: true, n, lift, bright };
     e.tile.material.map = content.map;
     e.shown = content;
   }
@@ -257,29 +256,45 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   function attach() {
     if (!detached) return;
     detached = false;
-    // Sent somewhere before the first frame (a link to a section): no fade to watch.
+    // Sent somewhere before the first frame (a link to a section): no solve to watch.
     if (!navPlaced) for (const e of faceTiles) if (e.shown !== e.own) show(e, e.own);
   }
 
-  /** Fade each tile out and back in, a ring at a time from the centre, showing what it should show now. */
-  function updatePicker(dt) {
-    const settled = !unsettled && !queue.length && !drag && baseQ.angleTo(targetQ) < 0.1;
-    const f = detached ? 0 : active !== null && !focusProject && settled ? active : null;
-    // Once settled, the face's tiles are in order and upright, so each tile's slot is its place on screen.
+  const tileNormal = V(0, 0, 0), toViewer = V(0, 0, 0);
+  /** Whether a tile is turned more than 60° from the viewer, so its picture can change unseen.
+   * (Room view: the cube's camera sits at the origin.) */
+  function hidden(tile) {
+    tileNormal.setFromMatrixColumn(tile.matrixWorld, 2);
+    toViewer.setFromMatrixPosition(tile.matrixWorld).negate().normalize();
+    return tileNormal.dot(toViewer) < 0.5;
+  }
+
+  let solving = null; // the face a mock solve is changing, if any
+
+  /** Give each tile what it should show now. A tile changes when it is out of sight;
+   * a face in sight gets a mock solve: two pairs of opposite layers half-turn and
+   * back, taking its tiles round the back of the cube, where they change. The
+   * moves cancel out, so the puzzle itself (grid, moves) is left as it was. */
+  function updatePicker() {
+    const resting = !drag && baseQ.angleTo(targetQ) < 0.1;
+    const settled = resting && !queue.some((m) => !m.solve) && active !== null && upright(active);
+    const f = detached ? 0 : !focusProject && settled ? active : null;
     const layout = f === null ? null : pickerLayout(f, detached ? new THREE.Quaternion() : targetQ, detached);
+    let inSight = null;
     for (const e of faceTiles) {
       const want = e.f === f ? layout[e.slot] : e.own;
-      if (!e.next && want !== e.shown) {
-        e.next = want;
-        e.k = -0.06 * (Math.abs((e.slot % 3) - 1) + Math.abs(Math.floor(e.slot / 3) - 1));
-      }
-      if (!e.next) continue;
-      const was = e.k;
-      e.k = reduceMotion ? 1 : Math.min(e.k + dt / FADE_TIME, 1);
-      if (was < 0.5 && e.k >= 0.5) show(e, e.next); // faded out: swap
-      if (e.k >= 1) e.next = null;
-      e.tile.userData.fade = Math.abs(1 - 2 * Math.max(e.k, 0));
+      if (want === e.shown) continue;
+      // The same picture (the centre), out of sight, or a solve that is over: change now.
+      if (want.map === e.shown.map || reduceMotion || hidden(e.tile) || (solving === e.f && !queue.length)) show(e, want);
+      else inSight ??= e.f;
     }
+    if (!queue.length) solving = null;
+    if (inSight === null || solving !== null || queue.length || !resting || faceTurn(inSight) === null) return;
+    solving = inSight;
+    const n = FACES[inSight].n;
+    const a = FACES.findIndex((F) => Math.abs(F.n.dot(n)) < 0.5);
+    const b = FACES.findIndex((F) => Math.abs(F.n.dot(n)) < 0.5 && Math.abs(F.n.dot(FACES[a].n)) < 0.5);
+    for (const g of [a, b, b, a]) queue.push({ f: g, a: Math.PI, k: 0, solve: true });
   }
 
   /* ---------- state ---------- */
@@ -343,18 +358,21 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   // round with it. Arriving at a face undoes the latest twists until that face
   // is in order again, then twists it upright; the home view undoes them all.
   const moves = []; // twists made and not undone, oldest first: { f, a }
-  const queue = []; // twists still to play on screen: { f, a, k }
+  const queue = []; // twists still to play on screen: { f, a, k, solve }; solve: a mock solve's (see updatePicker)
   let unsettled = false; // the cube has been sent somewhere and has not yet put its twists right there
   const TWIST_TIME = 0.5; // seconds for one twist; quicker when several are waiting
+  const SOLVE_TIME = 0.22; // seconds for one move of a mock solve
+  /** Whether a cubelet is in the layer a twist turns: a mock solve's half-turn also turns the opposite layer. */
+  const inLayer = (m, pos) => (m.solve ? Math.abs(pos.dot(FACES[m.f].n)) : pos.dot(FACES[m.f].n)) > 0.5;
   const ease = (k) => (k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2);
   const gridM = new THREE.Matrix4();
 
-  /** Twist the layer at face f by `a` in cubelets' `grid` (decided) or `shown` (drawn) turns. */
-  function turnLayer(key, f, a) {
-    const n = FACES[f].n, q = rot(n, a);
+  /** Twist the layer of move m ({ f, a, solve }) in cubelets' `grid` (decided) or `shown` (drawn) turns. */
+  function turnLayer(key, m) {
+    const q = rot(FACES[m.f].n, m.a);
     for (const c of cubelets) {
       const d = c.userData;
-      if (d.home.clone().applyQuaternion(d[key]).dot(n) < 0.5) continue;
+      if (!inLayer(m, d.home.clone().applyQuaternion(d[key]))) continue;
       // Kept to exact quarter turns, so rounding errors never build up.
       gridM.makeRotationFromQuaternion(d[key].premultiply(q));
       gridM.elements.forEach((v, i) => (gridM.elements[i] = Math.round(v)));
@@ -363,8 +381,9 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   }
 
   function twist(f, a) {
-    turnLayer('grid', f, a);
-    queue.push({ f, a, k: 0 });
+    const m = { f, a, k: 0 };
+    turnLayer('grid', m);
+    queue.push(m);
   }
 
   function makeMove(f, a) {
@@ -390,6 +409,13 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     return turnTo(face.u, face.n, face.u.clone().applyQuaternion(g));
   }
 
+  /** Whether face f is in order and upright on screen: settling there twists nothing, and each
+   * of its tiles' slots is its place on screen. */
+  function upright(f) {
+    const t = faceTurn(f);
+    return t !== null && Math.abs(wrap(t - turnTo(FACES[f].u, FACES[f].n, screenUp()))) < 1e-6;
+  }
+
   /** Put face f in order, then twist it so its top is towards `up`. */
   function settle(f, up) {
     while (moves.length && faceTurn(f) === null) undoMove();
@@ -400,18 +426,21 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
    * Which twists are needed is decided only when the cube comes to rest with none left to
    * play, so faces it merely passes on the way (keys pressed quickly) cost no twists. */
   function playTwists(dt) {
-    // Twists wait for the picker to fade back, so its tiles never get carried to other faces.
-    const resting = !drag && baseQ.angleTo(targetQ) < 0.1 && faceTiles.every((e) => e.shown === e.own && !e.next);
-    if (unsettled && resting && !queue.length) {
+    const resting = !drag && baseQ.angleTo(targetQ) < 0.1;
+    // New twists wait for the picker to change back, so its tiles never get carried to other
+    // faces; a picker on the face settled on can stay, as settling there twists nothing.
+    const kept = active !== null && upright(active);
+    if (unsettled && resting && !queue.length && faceTiles.every((e) => e.shown === e.own || (kept && e.f === active))) {
       unsettled = false;
       if (active === null) while (moves.length) undoMove();
       else settle(active, screenUp());
     }
     const m = queue[0];
     if (!m || (m.k === 0 && !resting)) return;
-    m.k = reduceMotion ? 1 : Math.min(m.k + dt / (queue.length > 1 ? TWIST_TIME * 0.6 : TWIST_TIME), 1);
+    const time = m.solve ? SOLVE_TIME : queue.length > 1 ? TWIST_TIME * 0.6 : TWIST_TIME;
+    m.k = reduceMotion ? 1 : Math.min(m.k + dt / time, 1);
     if (m.k < 1) return;
-    turnLayer('shown', m.f, m.a);
+    turnLayer('shown', m);
     queue.shift();
   }
 
@@ -625,7 +654,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
 
     // The twist playing now, if any: its layer turns about its face's axis, through the cube's centre.
     playTwists(dt);
-    if (room) updatePicker(dt);
+    if (room) updatePicker();
     const playing = queue[0]?.k > 0 ? queue[0] : null;
     if (playing) spin.setFromAxisAngle(FACES[playing.f].n, playing.a * ease(playing.k));
 
@@ -640,7 +669,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
       } else c.quaternion.identity();
       c.position.copy(a.local).applyQuaternion(a.shown);
       c.quaternion.premultiply(a.shown);
-      if (playing && tmpTwist.copy(a.home).applyQuaternion(a.shown).dot(FACES[playing.f].n) > 0.5) {
+      if (playing && inLayer(playing, tmpTwist.copy(a.home).applyQuaternion(a.shown))) {
         c.position.applyQuaternion(spin);
         c.quaternion.premultiply(spin);
       }
@@ -667,7 +696,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
       else m.position.copy(d.n).multiplyScalar(0.504 + d.lift);
       const bright = hot ? 1 : active === null || d.section === active || d.pick ? 0.88 : 0.45;
       d.bright += (bright - d.bright) * damp(8, dt);
-      m.material.color.setScalar(d.bright * (d.fade ?? 1));
+      m.material.color.setScalar(d.bright);
     }
 
     renderer.clear();
@@ -681,7 +710,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   return {
     /** Turn to the given section (null: the three-quarter home view); in the room, walk up to `project`. */
     setSection(index, project = null) {
-      // Already there (e.g. the route catching up with a turn): turning again would fade the picker out and in.
+      // Already there (e.g. the route catching up with a turn): turning again would change the picker back and forth.
       if (index === active && project === focusProject) return;
       if (index !== null) attach();
       active = index;
