@@ -75,7 +75,8 @@ for (const b of document.querySelectorAll('.view-switch button'))
 
 function onTileClick(tile) {
   const section = sections[tile.section];
-  if (tile.section !== current.index) go(section.id);
+  if (tile.kind === 'back') go('');
+  else if (tile.section !== current.index) go(section.id);
   else if (tile.kind === 'project') {
     const url = directUrl(tile.project);
     if (url) open(url, '_blank', 'noopener');
@@ -88,7 +89,8 @@ function onHover(tile) {
   if (!tile) { tip.hidden = true; return; }
   const section = sections[tile.section];
   tip.textContent =
-    tile.section !== current.index ? `Go to ${section.title}`
+    tile.kind === 'back' ? 'Back'
+    : tile.section !== current.index ? `Go to ${section.title}`
     : tile.kind === 'project' ? tile.project.title
     : tile.kind === 'more' ? `All ${section.title.toLowerCase()}`
     : section.title;

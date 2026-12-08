@@ -18,6 +18,7 @@ const NAV_SHARE = 0.48;    // nav cube size as a share of the stage's shorter si
 const NAV_EXTENT = 5;      // world size that must fit the nav cube space: its 3.24 face, or about 5 when seen corner-on
 const NAV_MARGIN = 40;     // px between the nav cube's outline and the stage's right and bottom edges
 const NAV_MAX_LAG = 0.16;  // radians the nav cube may fall behind, so it never leaves the screen
+const FLIP_TIME = 0.4;     // seconds for a nav cube tile to flip between its items and the walls
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -115,6 +116,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   const maps = specs.map((list) => list.map((spec) => tileTexture(spec, aniso))); // shared by tiles and wall pictures
   const cubelets = [];
   const tiles = [];
+  const faceTiles = []; // room view: each tile with the content it owns and what it shows now (see the wall picker)
   // Room walls turn their pictures by quarter turns so they read upright
   // however the view landed. Each wall's frame: U up, V towards the viewer.
   const surfaces = [];
@@ -150,6 +152,10 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
           tile.userData = { ...specs[f][slot], tile: true, n: face.n, lift: 0, bright: 0.88 };
           cubelet.add(tile);
           tiles.push(tile);
+          if (room) {
+            const own = { spec: specs[f][slot], map: maps[f][slot] };
+            faceTiles.push({ tile, f, slot, q0: tile.quaternion.clone(), own, shown: own, next: null, k: 1 });
+          }
         });
       }
 
@@ -202,6 +208,81 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     world.add(edges);
   }
 
+  /* ---------- the wall picker (room view) ---------- */
+
+  // In the room the nav cube's facing side lists the walls instead of repeating
+  // the wall in front of you: the walls above, below, left and right of the
+  // view on the tiles that way (clicking one does what that arrow key does),
+  // the wall behind you in a corner, and in the centre the way back. With a
+  // project open, or while the cube turns, it shows its own items again.
+  // The view's right is the cube's left (see FLIP), hence the -x below.
+  const PICK_DIRS = [[1, 0, 1], [3, -1, 0], [5, 1, 0], [7, 0, -1]]; // slot, screen right, screen up
+  const BEHIND = 8; // slot for the wall behind
+  const pickSpec = (g, kind) => ({ spec: { ...specs[g][4], kind, pick: true }, map: maps[g][4] });
+  const wallPick = room ? specs.map((_, g) => pickSpec(g, 'title')) : [];
+  const backPick = room ? specs.map((_, g) => pickSpec(g, 'back')) : [];
+  const blanks = room ? sections.map((s, g) => {
+    const spec = { kind: 'empty', section: g, color: s.color };
+    return { spec, map: tileTexture(spec, aniso) };
+  }) : [];
+
+  /** What each screen slot of face f shows on the picker, with the cube turned by q.
+   * `start`: the first view, where the centre is the front wall rather than the way back. */
+  function pickerLayout(f, q, start) {
+    const toCube = q.clone().invert();
+    const wallAt = (x, y, z) => FACES.findIndex((F) => F.n.dot(V(x, y, z).applyQuaternion(toCube)) > 0.5);
+    const layout = Array(9).fill(blanks[f]);
+    for (const [slot, x, y] of PICK_DIRS) layout[slot] = wallPick[wallAt(-x, y, 0)] ?? blanks[f];
+    layout[BEHIND] = wallPick[wallAt(0, 0, -1)] ?? blanks[f];
+    layout[4] = start ? wallPick[f] : backPick[f];
+    return layout;
+  }
+
+  function show(e, content) {
+    const { n, lift, bright } = e.tile.userData;
+    e.tile.userData = { ...content.spec, tile: true, n, lift, bright };
+    e.tile.material.map = content.map;
+    e.shown = content;
+  }
+
+  // Until the first input the nav cube ignores the camera: it faces the viewer,
+  // the front side listing every wall, while the camera looks into a corner.
+  let detached = room;
+  if (room) {
+    const layout = pickerLayout(0, new THREE.Quaternion(), true);
+    for (const e of faceTiles) if (e.f === 0) show(e, layout[e.slot]);
+  }
+
+  /** The first input: the nav cube turns to match the camera from now on. */
+  function attach() {
+    if (!detached) return;
+    detached = false;
+    // Sent somewhere before the first frame (a link to a section): no flip to watch.
+    if (!navPlaced) for (const e of faceTiles) if (e.shown !== e.own) show(e, e.own);
+  }
+
+  /** Flip each tile, a ring at a time from the centre, towards what it should show now. */
+  function updatePicker(dt) {
+    const settled = !unsettled && !queue.length && !drag && baseQ.angleTo(targetQ) < 0.1;
+    const f = detached ? 0 : active !== null && !focusProject && settled ? active : null;
+    // Once settled, the face's tiles are in order and upright, so each tile's slot is its place on screen.
+    const layout = f === null ? null : pickerLayout(f, detached ? new THREE.Quaternion() : targetQ, detached);
+    for (const e of faceTiles) {
+      const want = e.f === f ? layout[e.slot] : e.own;
+      if (!e.next && want !== e.shown) {
+        e.next = want;
+        e.k = -0.06 * (Math.abs((e.slot % 3) - 1) + Math.abs(Math.floor(e.slot / 3) - 1));
+      }
+      if (!e.next) continue;
+      const was = e.k;
+      e.k = reduceMotion ? 1 : Math.min(e.k + dt / FLIP_TIME, 1);
+      if (was < 0.5 && e.k >= 0.5) show(e, e.next); // edge-on: swap
+      if (e.k >= 1) e.next = null;
+      const k = Math.max(e.k, 0);
+      e.tile.quaternion.copy(e.q0).multiply(rot(AY, (k < 0.5 ? k : k - 1) * Math.PI));
+    }
+  }
+
   /* ---------- state ---------- */
 
   const baseQ = (reduceMotion ? HOME_Q : rot(AY, -2.2).multiply(HOME_Q)).clone();
@@ -213,6 +294,9 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   let drag = null;
   let wobble = 0;
   let navPlaced = false;
+  const navQ = rot(AY, -2.2); // room view: the nav cube's turn as drawn; matches displayQ once attached
+  const tmpQ = new THREE.Quaternion();
+  let synced = false;         // navQ has caught up with displayQ since the first input
   const navEdge = new THREE.Vector2(); // px from the nav cube's centre to its outline's right and bottom
   const tilt = { x: 0, y: 0 };
   const pointer = { ndc: new THREE.Vector2(), inside: false, mouse: true };
@@ -317,7 +401,8 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
    * Which twists are needed is decided only when the cube comes to rest with none left to
    * play, so faces it merely passes on the way (keys pressed quickly) cost no twists. */
   function playTwists(dt) {
-    const resting = !drag && baseQ.angleTo(targetQ) < 0.1;
+    // Twists wait for the picker to flip back, so its tiles never get carried to other faces.
+    const resting = !drag && baseQ.angleTo(targetQ) < 0.1 && faceTiles.every((e) => e.shown === e.own && !e.next);
     if (unsettled && resting && !queue.length) {
       unsettled = false;
       if (active === null) while (moves.length) undoMove();
@@ -365,7 +450,10 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     const dx = (e.clientX - drag.x) * drag.sign, dy = e.clientY - drag.y;
     drag.x = e.clientX;
     drag.y = e.clientY;
-    if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 6) drag.moved = true;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 6) {
+      drag.moved = true;
+      attach();
+    }
     if (!drag.moved) return;
     baseQ.premultiply(rot(AY, dx * DRAG_SPEED)).premultiply(rot(AX, dy * DRAG_SPEED));
     const now = performance.now(), dt = Math.max(now - drag.t, 1) / 1000;
@@ -448,6 +536,12 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     camera.quaternion.copy(displayQ).invert().multiply(FLIP);
     camera.updateMatrixWorld();
 
+    // Until the first input the nav cube faces the viewer, swaying with the
+    // start view; then it catches up with the camera and stays with it.
+    if (detached) navQ.slerp(tmpQ.setFromAxisAngle(AY, wobble), reduceMotion ? 1 : damp(4.5, dt));
+    else if (synced) navQ.copy(displayQ);
+    else synced = navQ.slerp(displayQ, reduceMotion ? 1 : damp(6, dt)).angleTo(displayQ) < 0.01;
+
     // The nav cube belongs in the stage's bottom-right corner. Like the 2010
     // iFollowCam, it follows the camera with a lag: its direction from the
     // camera eases after the corner's direction, and each cubelet trails a
@@ -478,7 +572,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     tmp.unproject(cubeCamera).normalize();
     prevPos.copy(pivot.position);
     pivot.position.copy(tmp).multiplyScalar(dist / -tmp.z);
-    pivot.quaternion.copy(displayQ);
+    pivot.quaternion.copy(navQ);
 
     // How far the outline reaches right of and below the centre, as turned and
     // seen in perspective now, so the next frame's goal puts that edge, not the
@@ -488,7 +582,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
       const [cx, cy] = toPx(tmp.copy(pivot.position));
       let right = -Infinity, bottom = -Infinity;
       for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
-        const [px, py] = toPx(tmp.set(x, y, z).multiplyScalar(PITCH + 0.5).applyQuaternion(displayQ).add(pivot.position));
+        const [px, py] = toPx(tmp.set(x, y, z).multiplyScalar(PITCH + 0.5).applyQuaternion(navQ).add(pivot.position));
         right = Math.max(right, px);
         bottom = Math.max(bottom, py);
       }
@@ -532,6 +626,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
 
     // The twist playing now, if any: its layer turns about its face's axis, through the cube's centre.
     playTwists(dt);
+    if (room) updatePicker(dt);
     const playing = queue[0]?.k > 0 ? queue[0] : null;
     if (playing) spin.setFromAxisAngle(FACES[playing.f].n, playing.a * ease(playing.k));
 
@@ -571,7 +666,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
       d.lift += ((hot ? 0.07 : 0) - d.lift) * damp(14, dt);
       if (d.holder) d.holder.position.copy(d.base).addScaledVector(d.n, -d.lift * 5);
       else m.position.copy(d.n).multiplyScalar(0.504 + d.lift);
-      const bright = hot ? 1 : active === null || d.section === active ? 0.88 : 0.45;
+      const bright = hot ? 1 : active === null || d.section === active || d.pick ? 0.88 : 0.45;
       d.bright += (bright - d.bright) * damp(8, dt);
       m.material.color.setScalar(d.bright);
     }
@@ -587,6 +682,9 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   return {
     /** Turn to the given section (null: the three-quarter home view); in the room, walk up to `project`. */
     setSection(index, project = null) {
+      // Already there (e.g. the route catching up with a turn): turning again would flip the picker off and on.
+      if (index === active && project === focusProject) return;
+      if (index !== null) attach();
       active = index;
       focusProject = project;
       targetQ.copy(index === null ? HOME_Q : nearestRoll(index, targetQ));
@@ -594,6 +692,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     },
     /** Turn by a quarter: dx/dy are -1, 0 or 1, as seen on the cube. In the room, dx means look left/right. */
     step(dx, dy) {
+      attach();
       snapTo(rot(AY, ((room ? -dx : dx) * Math.PI) / 2).multiply(rot(AX, (dy * Math.PI) / 2)).multiply(targetQ));
     },
     /** Stop drawing and free GPU memory, e.g. before switching views. */
