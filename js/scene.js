@@ -9,6 +9,8 @@ const DRAG_SPEED = 0.007;  // radians per dragged pixel
 // Cube view: the cube fills the stage.
 const FIT_RADIUS = 2.45;   // world radius kept inside the stage
 const FIT_FILL = 0.8;      // share of the stage's shorter side the cube may fill
+const NARROW = matchMedia('(max-width: 820px)'); // phones: the facing side spans the stage's width
+const NARROW_FILL = 0.94;  // share of the stage's width the facing side fills on phones
 
 // Room view: you stand inside a big cube whose inner walls are the sections.
 const ROOM = 10;           // half the room's edge
@@ -627,12 +629,17 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     view.tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   }
 
-  /** Camera distance at which something `half` units across fills `fill` of the stage's shorter side. */
-  const fit = (half, fill) => half / (fill * view.tan * (Math.max(Math.min(view.rect.width, view.rect.height), 1) / view.h));
+  /** Camera distance at which something `half` units across fills `fill` of `side` px (default: the stage's shorter side). */
+  const fit = (half, fill, side = Math.min(view.rect.width, view.rect.height)) =>
+    half / (fill * view.tan * (Math.max(side, 1) / view.h));
 
   function placeCubeView() {
     camera.quaternion.identity();
-    camera.position.set(0, 0, Math.max(7, fit(FIT_RADIUS, FIT_FILL)));
+    // On phones the facing side (half-edge PITCH + 0.5, nearer the camera by
+    // as much) fills the width; elsewhere the whole cube fits the stage.
+    const half = PITCH + 0.5;
+    const z = NARROW.matches ? fit(half, NARROW_FILL, view.rect.width) + half : fit(FIT_RADIUS, FIT_FILL);
+    camera.position.set(0, 0, Math.max(7, z));
     camera.updateMatrixWorld();
     world.fog.near = camera.position.z + 2;
     world.fog.far = camera.position.z + 38;

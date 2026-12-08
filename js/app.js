@@ -35,9 +35,14 @@ const HINTS = {
   cube: 'Drag the cube or use <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> or <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> to turn it. Click a tile to open it, <kbd>Esc</kbd> to go back.',
   room: 'Drag to look around, or turn the small cube. <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> or <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> turn to the next wall. Click a picture to open it, <kbd>Esc</kbd> to go back.',
 };
-const phone = matchMedia('(max-width: 820px)').matches; // the layout's phone breakpoint, in style.css
+const phoneQuery = matchMedia('(max-width: 820px)'); // the layout's phone breakpoint, in style.css
+const phone = phoneQuery.matches;
 let view = [new URLSearchParams(location.search).get('view'), localStorage.getItem('view'), phone ? 'cube' : site.view]
   .find((v) => VIEWS.includes(v)) ?? 'cube';
+// The view to return to when the window widens past the phone breakpoint again.
+let wideView = phone
+  ? [new URLSearchParams(location.search).get('view'), localStorage.getItem('view'), site.view].find((v) => VIEWS.includes(v)) ?? 'cube'
+  : view;
 
 let createScene = null;
 let cube = null;
@@ -72,6 +77,16 @@ for (const b of document.querySelectorAll('.view-switch button'))
     tip.hidden = true;
     startScene();
   });
+
+// Narrowing to phone size switches to the cube; widening again restores the view from before.
+phoneQuery.addEventListener('change', (e) => {
+  if (e.matches) wideView = view;
+  const next = e.matches ? 'cube' : wideView;
+  if (next === view || !cube) return;
+  view = next;
+  tip.hidden = true;
+  startScene();
+});
 
 function onTileClick(tile) {
   const section = sections[tile.section];
