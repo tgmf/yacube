@@ -260,13 +260,32 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     if (!navPlaced) for (const e of faceTiles) if (e.shown !== e.own) show(e, e.own);
   }
 
+  // When a tile may change its picture. New pictures come only by a twist, or where
+  // they can't be seen: a tile a twist has just turned more than 60° from the viewer
+  // (SIDEWAYS), or one facing away. Going back to its own picture, more than 60° away
+  // will do: so the face just left changes as it turns aside, and the cube turning to
+  // a side face you can see doesn't change that face, which gets a mock solve instead.
+  const SIDEWAYS = 0.5; // cosine of 60°
   const tileNormal = V(0, 0, 0), toViewer = V(0, 0, 0);
-  /** Whether a tile is turned more than 60° from the viewer, so its picture can change unseen.
+  /** Whether a tile is turned from the viewer by more than the angle whose cosine is `limit`.
    * (Room view: the cube's camera sits at the origin.) */
-  function hidden(tile) {
+  function hidden(tile, limit) {
     tileNormal.setFromMatrixColumn(tile.matrixWorld, 2);
     toViewer.setFromMatrixPosition(tile.matrixWorld).negate().normalize();
-    return tileNormal.dot(toViewer) < 0.5;
+    return tileNormal.dot(toViewer) < limit;
+  }
+
+  /** The viewer's direction from the nav cube, in the cube's own terms. */
+  const cubeView = () => pivot.position.clone().negate().normalize().applyQuaternion(navQ.clone().invert());
+
+  /** After twist m has played: mark its layer's tiles that it left turned more than 60° away (see updatePicker). */
+  function markTurned(m) {
+    const n = FACES[m.f].n, view = cubeView();
+    for (const e of faceTiles) {
+      const { home, shown } = e.tile.parent.userData;
+      if (home.clone().applyQuaternion(shown).dot(n) > 0.5 && FACES[e.f].n.clone().applyQuaternion(shown).dot(view) < SIDEWAYS)
+        e.turned = true;
+    }
   }
 
   // Mock solves. The face that changes plays the last layer (U, the yellow top) of
@@ -297,16 +316,19 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     });
   }
 
-  /** Whether playing `list` takes each of the tiles `need` out of sight (towards `view`, in cube terms) at some point. */
+  /** Whether playing `list` lets each of the tiles `need` change (by the rules above, seen from `view`) at some point. */
   function coversTiles(need, list, view) {
     const left = need.map((e) => {
       const { home, grid } = e.tile.parent.userData;
-      return { p: home.clone().applyQuaternion(grid), n: FACES[e.f].n.clone().applyQuaternion(grid) };
+      return { p: home.clone().applyQuaternion(grid), n: FACES[e.f].n.clone().applyQuaternion(grid), back: e.want === e.own };
     });
     for (const m of list) {
       const axis = FACES[m.f].n, q = rot(axis, m.a);
-      for (const t of left) if (t.p.dot(axis) > 0.5) { t.p.applyQuaternion(q); t.n.applyQuaternion(q); }
-      for (let i = left.length - 1; i >= 0; i--) if (left[i].n.dot(view) < 0.5) left.splice(i, 1);
+      for (let i = left.length - 1; i >= 0; i--) {
+        const t = left[i], turned = t.p.dot(axis) > 0.5;
+        if (turned) { t.p.applyQuaternion(q); t.n.applyQuaternion(q); }
+        if (t.n.dot(view) < (turned || t.back ? SIDEWAYS : 0)) left.splice(i, 1);
+      }
       if (!left.length) return true;
     }
     return false;
@@ -350,9 +372,9 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
 
   let solving = null; // the face a mock solve is changing, if any
 
-  /** Give each tile what it should show now. A tile changes when it is out of sight,
-   * so the face turned to starts changing on the way there, during the twists that
-   * settle it; whatever of it is still in sight then gets a mock solve (see mockSolve). */
+  /** Give each tile what it should show now, as soon as the rules above let it: so the
+   * face turned to may start changing on the way there, during the twists that settle
+   * it; whatever of it is still in sight then gets a mock solve (see mockSolve). */
   function updatePicker() {
     const still = !drag && baseQ.angleTo(targetQ) < 0.1 && !queue.length;
     // The picker's face: the one turned to, or the front before the first input. Its layout
@@ -361,12 +383,14 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     const layout = f === null ? null : pickerLayout(f, detached ? new THREE.Quaternion() : targetQ, detached);
     const need = [];
     for (const e of faceTiles) {
-      const want = e.f === f ? layout[e.slot] : e.own;
+      const want = (e.want = e.f === f ? layout[e.slot] : e.own);
+      const turned = e.turned;
+      e.turned = false;
       if (want === e.shown) continue;
-      // Change now: the same picture (the centre), out of sight, a solve that is over, or
-      // going back to its own on a scrambled face, where no mock solve can take it away.
-      if (want.map === e.shown.map || reduceMotion || hidden(e.tile) || (solving === e.f && !queue.length)
-        || (still && want === e.own && faceTurn(e.f) === null)) show(e, want);
+      // Change now: the same picture (the centre), turned or facing away (see above), a solve
+      // that is over, or going back to its own on a scrambled face, where no mock solve can take it away.
+      if (want.map === e.shown.map || reduceMotion || turned || hidden(e.tile, want === e.own ? SIDEWAYS : 0)
+        || (solving === e.f && !queue.length) || (still && want === e.own && faceTurn(e.f) === null)) show(e, want);
       else need.push(e);
     }
     if (!queue.length) solving = null;
@@ -375,8 +399,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     const x = (need.find((e) => e.f !== f) ?? need[0]).f;
     if (faceTurn(x) === null || (x === f && unsettled)) return;
     solving = x;
-    const view = pivot.position.clone().negate().normalize().applyQuaternion(navQ.clone().invert()); // the viewer, in cube terms
-    for (const m of mockSolve(x, need.filter((e) => e.f === x), view)) queue.push({ ...m, k: 0 });
+    for (const m of mockSolve(x, need.filter((e) => e.f === x), cubeView())) queue.push({ ...m, k: 0 });
   }
 
   /* ---------- state ---------- */
@@ -513,6 +536,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     m.k = reduceMotion ? 1 : Math.min(m.k + dt / time, 1);
     if (m.k < 1) return;
     turnLayer('shown', m.f, m.a);
+    if (room) markTurned(m);
     queue.shift();
   }
 
