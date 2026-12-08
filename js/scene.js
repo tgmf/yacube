@@ -18,7 +18,7 @@ const NAV_SHARE = 0.48;    // nav cube size as a share of the stage's shorter si
 const NAV_EXTENT = 5;      // world size that must fit the nav cube space: its 3.24 face, or about 5 when seen corner-on
 const NAV_MARGIN = 40;     // px between the nav cube's outline and the stage's right and bottom edges
 const NAV_MAX_LAG = 0.16;  // radians the nav cube may fall behind, so it never leaves the screen
-const FLIP_TIME = 0.4;     // seconds for a nav cube tile to flip between its items and the walls
+const FADE_TIME = 0.4;     // seconds for a nav cube tile to fade out and back in between its items and the walls
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -154,7 +154,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
           tiles.push(tile);
           if (room) {
             const own = { spec: specs[f][slot], map: maps[f][slot] };
-            faceTiles.push({ tile, f, slot, q0: tile.quaternion.clone(), own, shown: own, next: null, k: 1 });
+            faceTiles.push({ tile, f, slot, own, shown: own, next: null, k: 1 });
           }
         });
       }
@@ -239,8 +239,8 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   }
 
   function show(e, content) {
-    const { n, lift, bright } = e.tile.userData;
-    e.tile.userData = { ...content.spec, tile: true, n, lift, bright };
+    const { n, lift, bright, fade } = e.tile.userData;
+    e.tile.userData = { ...content.spec, tile: true, n, lift, bright, fade };
     e.tile.material.map = content.map;
     e.shown = content;
   }
@@ -257,11 +257,11 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   function attach() {
     if (!detached) return;
     detached = false;
-    // Sent somewhere before the first frame (a link to a section): no flip to watch.
+    // Sent somewhere before the first frame (a link to a section): no fade to watch.
     if (!navPlaced) for (const e of faceTiles) if (e.shown !== e.own) show(e, e.own);
   }
 
-  /** Flip each tile, a ring at a time from the centre, towards what it should show now. */
+  /** Fade each tile out and back in, a ring at a time from the centre, showing what it should show now. */
   function updatePicker(dt) {
     const settled = !unsettled && !queue.length && !drag && baseQ.angleTo(targetQ) < 0.1;
     const f = detached ? 0 : active !== null && !focusProject && settled ? active : null;
@@ -275,11 +275,10 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
       }
       if (!e.next) continue;
       const was = e.k;
-      e.k = reduceMotion ? 1 : Math.min(e.k + dt / FLIP_TIME, 1);
-      if (was < 0.5 && e.k >= 0.5) show(e, e.next); // edge-on: swap
+      e.k = reduceMotion ? 1 : Math.min(e.k + dt / FADE_TIME, 1);
+      if (was < 0.5 && e.k >= 0.5) show(e, e.next); // faded out: swap
       if (e.k >= 1) e.next = null;
-      const k = Math.max(e.k, 0);
-      e.tile.quaternion.copy(e.q0).multiply(rot(AY, (k < 0.5 ? k : k - 1) * Math.PI));
+      e.tile.userData.fade = Math.abs(1 - 2 * Math.max(e.k, 0));
     }
   }
 
@@ -401,7 +400,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
    * Which twists are needed is decided only when the cube comes to rest with none left to
    * play, so faces it merely passes on the way (keys pressed quickly) cost no twists. */
   function playTwists(dt) {
-    // Twists wait for the picker to flip back, so its tiles never get carried to other faces.
+    // Twists wait for the picker to fade back, so its tiles never get carried to other faces.
     const resting = !drag && baseQ.angleTo(targetQ) < 0.1 && faceTiles.every((e) => e.shown === e.own && !e.next);
     if (unsettled && resting && !queue.length) {
       unsettled = false;
@@ -668,7 +667,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
       else m.position.copy(d.n).multiplyScalar(0.504 + d.lift);
       const bright = hot ? 1 : active === null || d.section === active || d.pick ? 0.88 : 0.45;
       d.bright += (bright - d.bright) * damp(8, dt);
-      m.material.color.setScalar(d.bright);
+      m.material.color.setScalar(d.bright * (d.fade ?? 1));
     }
 
     renderer.clear();
@@ -682,7 +681,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   return {
     /** Turn to the given section (null: the three-quarter home view); in the room, walk up to `project`. */
     setSection(index, project = null) {
-      // Already there (e.g. the route catching up with a turn): turning again would flip the picker off and on.
+      // Already there (e.g. the route catching up with a turn): turning again would fade the picker out and in.
       if (index === active && project === focusProject) return;
       if (index !== null) attach();
       active = index;
