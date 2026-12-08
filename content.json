@@ -10,7 +10,7 @@
     {
       "id": "websites",
       "title": "Websites",
-      "color": "#ff6b5b",
+      "color": "#f34835",
       "blurb": "Sites and web apps I have designed and built.",
       "projects": [
         {
@@ -241,7 +241,7 @@
     {
       "id": "personal",
       "title": "Personal projects",
-      "color": "#ff773d",
+      "color": "#e86f3b",
       "blurb": "Apps, toys and stories I make on my own.",
       "projects": [
         {
