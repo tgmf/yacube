@@ -27,6 +27,7 @@ const SCRAMBLE = 20;        // random twists when the puzzle starts
 const SCRAMBLE_TIME = 0.09; // seconds per scrambling twist
 const RELEASE_TIME = 0.18;  // seconds for a dragged layer to click into place
 const UNDO_TIME = 0.08;     // seconds per twist when an unsolved puzzle puts itself back
+const UNDO_MAX = 3;         // seconds that may take at most: a long record goes quicker
 const RUBIK_ZOOM = 1.2;     // the puzzle is drawn this much bigger (not on phones, where the cube already spans the width)
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -566,6 +567,11 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     turnLayer('shown', m.f, m.a, m.mid);
     if (room && !rubik) markTurned(m);
     queue.shift();
+    // Solved: the next visit gets a new scramble.
+    if (rubik && !queue.length && moves.length && solvedTurn()) {
+      restart();
+      savePuzzle();
+    }
   }
 
   /** Show every queued twist done at once. */
@@ -591,34 +597,74 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
         s.saved = s.tile.material.map;
         s.tile.material.map = s.map;
       }
-      puzzleQ.copy(targetQ);
+      // The visitor's unsolved puzzle from before, as they left it; else a new scramble.
+      const kept = loadPuzzle();
+      if (kept.length) {
+        finishTwists();
+        for (const c of cubelets) {
+          c.userData.grid.identity();
+          c.userData.shown.identity();
+        }
+        moves.length = 0;
+        for (const m of kept) {
+          turnLayer('grid', m.f, m.a, m.mid);
+          turnLayer('shown', m.f, m.a, m.mid);
+          record(m.f, m.a, m.mid);
+        }
+        return;
+      }
       for (let i = 0, last = -1; i < SCRAMBLE; i++) {
         let f;
         do f = Math.floor(Math.random() * FACES.length); while (f === last);
         last = f;
         makeMove(f, (anyOf([1, -1, 2]) * Math.PI) / 2, { time: SCRAMBLE_TIME });
       }
+      savePuzzle();
       return;
     }
     for (const s of stickers) s.tile.material.map = s.saved;
     // Solved: start the record afresh from here, else undo every twist, as a quick solve.
     finishTwists();
-    const R = solvedTurn();
-    if (!R) {
-      while (moves.length) undoMove(UNDO_TIME);
-      return;
+    if (solvedTurn()) restart();
+    else {
+      const time = Math.min(UNDO_TIME, UNDO_MAX / moves.length);
+      while (moves.length) undoMove(time);
     }
-    // Every cubelet is turned by R (centres give or take a turn about their own axis, which
-    // stickers can't show): turn them back and the whole cube by R instead, so nothing moves.
+  }
+
+  /** On a solved cube, forget the twists that led there. Every cubelet is turned by the same R
+   * (centres give or take a turn about their own axis, which stickers can't show): turn them
+   * back and the whole cube by R instead, so nothing moves. Needs no twists left to play. */
+  function restart() {
+    const R = solvedTurn();
     for (const c of cubelets) {
       c.userData.grid.identity();
       c.userData.shown.identity();
     }
     moves.length = 0;
-    if (room) navQ.multiply(R);
-    else {
+    if (room) {
+      navQ.multiply(R);
+      puzzleQ.multiply(R);
+    } else {
       baseQ.multiply(R);
       targetQ.multiply(R);
+    }
+  }
+
+  // The puzzle is kept in localStorage as the twists from a solved cube: [face, quarter turns, middle slice].
+  function savePuzzle() {
+    try {
+      localStorage.setItem(RUBIK, JSON.stringify(moves.map((m) => [m.f, Math.round(m.a / (Math.PI / 2)), m.mid ? 1 : 0])));
+    } catch { /* storage full or blocked: the puzzle just isn't kept */ }
+  }
+
+  function loadPuzzle() {
+    try {
+      const list = JSON.parse(localStorage.getItem(RUBIK)) ?? [];
+      const ok = Array.isArray(list) && list.every((m) => Array.isArray(m) && FACES[m[0]] && Number.isInteger(m[1]) && Math.abs(m[1]) <= 2);
+      return ok ? list.map(([f, q, mid]) => ({ f, a: (q * Math.PI) / 2, mid: !!mid })) : [];
+    } catch {
+      return [];
     }
   }
 
@@ -677,7 +723,10 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   function releaseLayer(L) {
     const a = Math.round(L.angle / (Math.PI / 2)) * (Math.PI / 2);
     twist(L.f, a, { mid: L.mid, from: L.angle, time: RELEASE_TIME });
-    if (Math.abs(wrap(a)) > 1e-6) record(L.f, wrap(a), L.mid);
+    if (Math.abs(wrap(a)) > 1e-6) {
+      record(L.f, wrap(a), L.mid);
+      savePuzzle();
+    }
   }
 
   /** What is under the pointer: the cube (on top) first, then a wall picture. */
@@ -988,6 +1037,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
       active = index;
       focusProject = project;
       targetQ.copy(index === null ? HOME_Q : nearestRoll(index, targetQ));
+      if (rubik) puzzleQ.copy(targetQ); // room view: the puzzle starts turned like the camera
       turnContent();
     },
     /** Turn by a quarter: dx/dy are -1, 0 or 1, as seen on the cube. In the room, dx means look left/right. */
