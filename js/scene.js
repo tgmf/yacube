@@ -269,12 +269,89 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     return tileNormal.dot(toViewer) < 0.5;
   }
 
+  // Mock solves. The face that changes plays the last layer (U, the yellow top) of
+  // a beginner's-method solve: U turns spin it in place, R, L and F turns send its
+  // rows and columns round the sides, where its tiles change unseen. A solve is one
+  // or two of these, each after a random U turn, mirrored half the time (righty ↔
+  // lefty) and with a random side as the front; then it is undone, so the moves
+  // cancel out.
+  const ALGS = [
+    "R U R' U'",                 // righty trigger
+    "R U R' U' R U R' U'",       // twice
+    "U R U' R' U' F' U F",       // middle layer edge, inserted right
+    "F R U R' U' F'",            // yellow cross
+    "R U R' U R U2 R'",          // Sune: yellow corners
+    "U R U' L' U R' U' L",       // cycle the top corners
+  ];
+  const SETUPS = ['', 'U', "U'", 'U2'];
+  const MIRROR = { R: 'L', L: 'R' };
+  const anyOf = (list) => list[Math.floor(Math.random() * list.length)];
+
+  /** An algorithm as twists ({ f, a }), with `dirs` giving each letter's side, mirrored if `mirror`. */
+  function parseAlg(alg, mirror, dirs) {
+    return alg.split(' ').filter(Boolean).map((t) => {
+      const letter = mirror ? MIRROR[t[0]] ?? t[0] : t[0];
+      const turns = t[1] === '2' ? 2 : (t[1] === "'") !== mirror ? -1 : 1;
+      // A clockwise turn, seen from outside, is a negative turn about the side's outward normal.
+      return { f: FACES.findIndex((F) => F.n.dot(dirs[letter]) > 0.5), a: (-turns * Math.PI) / 2 };
+    });
+  }
+
+  /** Whether playing `list` takes every tile of face x but its centre out of sight (towards `view`, in cube terms) at some point. */
+  function coversFace(x, list, view) {
+    const n = FACES[x].n;
+    const left = faceTiles.filter((e) => e.f === x && e.slot !== 4)
+      .map((e) => ({ p: e.tile.parent.userData.home.clone().applyQuaternion(e.tile.parent.userData.grid), n: n.clone() }));
+    for (const m of list) {
+      const axis = FACES[m.f].n, q = rot(axis, m.a);
+      for (const t of left) if (t.p.dot(axis) > 0.5) { t.p.applyQuaternion(q); t.n.applyQuaternion(q); }
+      for (let i = left.length - 1; i >= 0; i--) if (left[i].n.dot(view) < 0.5) left.splice(i, 1);
+      if (!left.length) return true;
+    }
+    return false;
+  }
+
+  /** One of ALGS as twists, for face x as U: random U turn first, mirror and front. */
+  function randomAlg(x) {
+    const u = FACES[x].n;
+    const f = anyOf(FACES.filter((F) => Math.abs(F.n.dot(u)) < 0.5)).n;
+    const r = V(0, 0, 0).crossVectors(u, f);
+    const dirs = { U: u, D: u.clone().negate(), F: f, B: f.clone().negate(), R: r, L: r.clone().negate() };
+    return parseAlg(`${anyOf(SETUPS)} ${anyOf(ALGS)}`, Math.random() < 0.5, dirs);
+  }
+
+  /** Back-to-back turns of one layer as one: U U is U2, U' U is nothing. */
+  function mergeTurns(list) {
+    const out = [];
+    for (const m of list) {
+      const last = out.at(-1);
+      if (last?.f !== m.f) out.push({ ...m });
+      else if (Math.abs((last.a = wrap(last.a + m.a))) < 1e-6) out.pop();
+    }
+    return out;
+  }
+
+  /** Twists for a mock solve of face x, seen from `view`: there and back, so they cancel out.
+   * One algorithm rarely takes every tile out of sight, so this tries a few dozen of one or
+   * two, and picks one of those that do, among the shorter ones. */
+  function mockSolve(x, view) {
+    const found = [];
+    let list = [];
+    for (let i = 0; i < 40; i++) {
+      const there = mergeTurns([...randomAlg(x), ...(i % 4 ? randomAlg(x) : [])]);
+      list = [...there, ...[...there].reverse().map((m) => ({ f: m.f, a: -m.a }))];
+      if (coversFace(x, list, view)) found.push(list);
+    }
+    if (!found.length) return list; // a tile still in sight at the end just changes there
+    const shortest = Math.min(...found.map((l) => l.length));
+    return anyOf(found.filter((l) => l.length <= shortest + 4));
+  }
+
   let solving = null; // the face a mock solve is changing, if any
 
   /** Give each tile what it should show now. A tile changes when it is out of sight;
-   * a face in sight gets a mock solve: two pairs of opposite layers half-turn and
-   * back, taking its tiles round the back of the cube, where they change. The
-   * moves cancel out, so the puzzle itself (grid, moves) is left as it was. */
+   * a face in sight gets a mock solve (see mockSolve), which takes its tiles out of
+   * sight, where they change. */
   function updatePicker() {
     const resting = !drag && baseQ.angleTo(targetQ) < 0.1;
     const settled = resting && !queue.some((m) => !m.solve) && active !== null && upright(active);
@@ -291,10 +368,8 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     if (!queue.length) solving = null;
     if (inSight === null || solving !== null || queue.length || !resting || faceTurn(inSight) === null) return;
     solving = inSight;
-    const n = FACES[inSight].n;
-    const a = FACES.findIndex((F) => Math.abs(F.n.dot(n)) < 0.5);
-    const b = FACES.findIndex((F) => Math.abs(F.n.dot(n)) < 0.5 && Math.abs(F.n.dot(FACES[a].n)) < 0.5);
-    for (const g of [a, b, b, a]) queue.push({ f: g, a: Math.PI, k: 0, solve: true });
+    const view = pivot.position.clone().negate().normalize().applyQuaternion(navQ.clone().invert()); // the viewer, in cube terms
+    for (const m of mockSolve(inSight, view)) queue.push({ ...m, k: 0, solve: true });
   }
 
   /* ---------- state ---------- */
@@ -361,18 +436,16 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   const queue = []; // twists still to play on screen: { f, a, k, solve }; solve: a mock solve's (see updatePicker)
   let unsettled = false; // the cube has been sent somewhere and has not yet put its twists right there
   const TWIST_TIME = 0.5; // seconds for one twist; quicker when several are waiting
-  const SOLVE_TIME = 0.22; // seconds for one move of a mock solve
-  /** Whether a cubelet is in the layer a twist turns: a mock solve's half-turn also turns the opposite layer. */
-  const inLayer = (m, pos) => (m.solve ? Math.abs(pos.dot(FACES[m.f].n)) : pos.dot(FACES[m.f].n)) > 0.5;
+  const SOLVE_TIME = 0.07; // seconds for one quarter turn of a mock solve (see mockSolve)
   const ease = (k) => (k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2);
   const gridM = new THREE.Matrix4();
 
-  /** Twist the layer of move m ({ f, a, solve }) in cubelets' `grid` (decided) or `shown` (drawn) turns. */
-  function turnLayer(key, m) {
-    const q = rot(FACES[m.f].n, m.a);
+  /** Twist the layer at face f by `a` in cubelets' `grid` (decided) or `shown` (drawn) turns. */
+  function turnLayer(key, f, a) {
+    const n = FACES[f].n, q = rot(n, a);
     for (const c of cubelets) {
       const d = c.userData;
-      if (!inLayer(m, d.home.clone().applyQuaternion(d[key]))) continue;
+      if (d.home.clone().applyQuaternion(d[key]).dot(n) < 0.5) continue;
       // Kept to exact quarter turns, so rounding errors never build up.
       gridM.makeRotationFromQuaternion(d[key].premultiply(q));
       gridM.elements.forEach((v, i) => (gridM.elements[i] = Math.round(v)));
@@ -381,9 +454,8 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   }
 
   function twist(f, a) {
-    const m = { f, a, k: 0 };
-    turnLayer('grid', m);
-    queue.push(m);
+    turnLayer('grid', f, a);
+    queue.push({ f, a, k: 0 });
   }
 
   function makeMove(f, a) {
@@ -437,10 +509,10 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     }
     const m = queue[0];
     if (!m || (m.k === 0 && !resting)) return;
-    const time = m.solve ? SOLVE_TIME : queue.length > 1 ? TWIST_TIME * 0.6 : TWIST_TIME;
+    const time = m.solve ? SOLVE_TIME * (Math.abs(m.a) > 2 ? 1.5 : 1) : queue.length > 1 ? TWIST_TIME * 0.6 : TWIST_TIME;
     m.k = reduceMotion ? 1 : Math.min(m.k + dt / time, 1);
     if (m.k < 1) return;
-    turnLayer('shown', m);
+    turnLayer('shown', m.f, m.a);
     queue.shift();
   }
 
@@ -669,7 +741,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
       } else c.quaternion.identity();
       c.position.copy(a.local).applyQuaternion(a.shown);
       c.quaternion.premultiply(a.shown);
-      if (playing && inLayer(playing, tmpTwist.copy(a.home).applyQuaternion(a.shown))) {
+      if (playing && tmpTwist.copy(a.home).applyQuaternion(a.shown).dot(FACES[playing.f].n) > 0.5) {
         c.position.applyQuaternion(spin);
         c.quaternion.premultiply(spin);
       }
