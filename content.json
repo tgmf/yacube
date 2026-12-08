@@ -228,6 +228,13 @@
           "kicker": "Tabletop RPG",
           "summary": "A 1750 Bengal campaign module for D&D 2024: Spanish mercenaries search for Shambala across colonial Bengal and the Himalayas.",
           "description": "Loyalty and corruption mechanics that any game master can run."
+        },
+        {
+          "id": "rubik",
+          "title": "The cube itself",
+          "kicker": "Puzzle",
+          "summary": "While this page is open the cube on the site is a puzzle, and it has just been scrambled. Drag around it to turn it, and drag across a row to twist it. Can you solve it?",
+          "description": "Close this page and the cube puts itself back together."
         }
       ]
     },

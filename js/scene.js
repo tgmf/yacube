@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { BG, mix, roundedSquare, tileSpecs, tileTexture, wallTexture, shadowTexture } from './tiles.js';
+import { BG, mix, roundedSquare, tileSpecs, tileTexture, wallTexture, shadowTexture, stickerTexture } from './tiles.js';
 
 const PITCH = 1.08;        // distance between cubelet centres (cubelet size is 1)
 const TILE = 0.84;         // edge of a tile on a cubelet face
@@ -20,6 +20,13 @@ const NAV_SHARE = 0.48;    // nav cube size as a share of the stage's shorter si
 const NAV_EXTENT = 5;      // world size that must fit the nav cube space: its 3.24 face, or about 5 when seen corner-on
 const NAV_MARGIN = 40;     // px between the nav cube's outline and the stage's right and bottom edges
 const NAV_MAX_LAG = 0.16;  // radians the nav cube may fall behind, so it never leaves the screen
+
+// The project whose page turns the cube into a puzzle to solve (see setRubik).
+const RUBIK = 'rubik';
+const SCRAMBLE = 20;        // random twists when the puzzle starts
+const SCRAMBLE_TIME = 0.09; // seconds per scrambling twist
+const RELEASE_TIME = 0.18;  // seconds for a dragged layer to click into place
+const UNDO_TIME = 0.08;     // seconds per twist when an unsolved puzzle puts itself back
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -121,6 +128,9 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   // Room walls turn their pictures by quarter turns so they read upright
   // however the view landed. Each wall's frame: U up, V towards the viewer.
   const surfaces = [];
+  // The puzzle: every tile shows a plain sticker in its own face's colour (see setRubik).
+  const stickerMaps = sections.map((s) => stickerTexture(s.color));
+  const stickers = []; // { tile, map, saved }
 
   for (let i = -1; i <= 1; i++)
     for (let j = -1; j <= 1; j++)
@@ -153,6 +163,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
           tile.userData = { ...specs[f][slot], tile: true, n: face.n, lift: 0, bright: 0.88 };
           cubelet.add(tile);
           tiles.push(tile);
+          stickers.push({ tile, map: stickerMaps[f], saved: null });
           if (room) {
             const own = { spec: specs[f][slot], map: maps[f][slot] };
             faceTiles.push({ tile, f, slot, own, shown: own });
@@ -282,10 +293,10 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
 
   /** After twist m has played: mark its layer's tiles that it left turned more than 60° away (see updatePicker). */
   function markTurned(m) {
-    const n = FACES[m.f].n, view = cubeView();
+    const view = cubeView();
     for (const e of faceTiles) {
       const { home, shown } = e.tile.parent.userData;
-      if (home.clone().applyQuaternion(shown).dot(n) > 0.5 && FACES[e.f].n.clone().applyQuaternion(shown).dot(view) < SIDEWAYS)
+      if (inLayer(home.clone().applyQuaternion(shown), m) && FACES[e.f].n.clone().applyQuaternion(shown).dot(view) < SIDEWAYS)
         e.turned = true;
     }
   }
@@ -464,20 +475,27 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   // Twists are real and stay: a twist carries rows of the neighbouring faces
   // round with it. Arriving at a face undoes the latest twists until that face
   // is in order again, then twists it upright; the home view undoes them all.
-  const moves = []; // twists made and not undone, oldest first: { f, a }
-  const queue = []; // twists still to play on screen: { f, a, k }
+  // A twist turns the layer at face f, or with `mid` the middle slice parallel to it (the puzzle only).
+  const moves = []; // twists made and not undone, oldest first: { f, a, mid }
+  const queue = []; // twists still to play on screen: { f, a, k, mid, from, time }; `from` is the angle it starts at
   let unsettled = false; // the cube has been sent somewhere and has not yet put its twists right there
   const TWIST_TIME = 0.5; // seconds for one twist; quicker when several are waiting
   const SOLVE_TIME = 0.07; // room view: seconds for any quarter turn, at a solve's pace (see mockSolve)
   const ease = (k) => (k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2);
   const gridM = new THREE.Matrix4();
 
-  /** Twist the layer at face f by `a` in cubelets' `grid` (decided) or `shown` (drawn) turns. */
-  function turnLayer(key, f, a) {
-    const n = FACES[f].n, q = rot(n, a);
+  /** Whether a cubelet at `pos` (grid units) is in the layer twist m turns. */
+  function inLayer(pos, { f, mid }) {
+    const d = pos.dot(FACES[f].n);
+    return mid ? Math.abs(d) < 0.5 : d > 0.5;
+  }
+
+  /** Twist the layer at face f (the middle slice if `mid`) by `a` in cubelets' `grid` (decided) or `shown` (drawn) turns. */
+  function turnLayer(key, f, a, mid) {
+    const q = rot(FACES[f].n, a);
     for (const c of cubelets) {
       const d = c.userData;
-      if (d.home.clone().applyQuaternion(d[key]).dot(n) < 0.5) continue;
+      if (!inLayer(d.home.clone().applyQuaternion(d[key]), { f, mid })) continue;
       // Kept to exact quarter turns, so rounding errors never build up.
       gridM.makeRotationFromQuaternion(d[key].premultiply(q));
       gridM.elements.forEach((v, i) => (gridM.elements[i] = Math.round(v)));
@@ -485,23 +503,29 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     }
   }
 
-  function twist(f, a) {
-    turnLayer('grid', f, a);
-    queue.push({ f, a, k: 0 });
+  /** Decide a twist and queue it to play; `play` may give it `mid`, `from` and `time`. */
+  function twist(f, a, play = {}) {
+    turnLayer('grid', f, a, play.mid);
+    queue.push({ f, a, k: 0, ...play });
   }
 
-  function makeMove(f, a) {
-    a = wrap(a);
-    if (Math.abs(a) < 1e-6) return;
-    twist(f, a);
+  /** Note a twist in `moves`, merged with the one before when it turns the same layer. */
+  function record(f, a, mid) {
     const last = moves.at(-1);
-    if (last?.f !== f) moves.push({ f, a });
+    if (last?.f !== f || !last.mid !== !mid) moves.push({ f, a, mid });
     else if (Math.abs((last.a = wrap(last.a + a))) < 1e-6) moves.pop();
   }
 
-  function undoMove() {
-    const { f, a } = moves.pop();
-    twist(f, -a);
+  function makeMove(f, a, play = {}) {
+    a = wrap(a);
+    if (Math.abs(a) < 1e-6) return;
+    twist(f, a, play);
+    record(f, a, play.mid);
+  }
+
+  function undoMove(time) {
+    const { f, a, mid } = moves.pop();
+    twist(f, -a, { mid, time });
   }
 
   /** How far face f is turned when its nine tiles are in order (all turned alike), else null. */
@@ -526,7 +550,8 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     const resting = !drag && baseQ.angleTo(targetQ) < 0.1;
     // New twists wait for other faces' tiles to show their own again, so no picker gets left
     // on another face. The face settled on may carry its picker: settling puts it back in order.
-    if (unsettled && resting && !queue.length && faceTiles.every((e) => e.shown === e.own || e.f === active)) {
+    // The puzzle's twists are the visitor's to undo: nothing settles while it is one.
+    if (unsettled && !rubik && resting && !queue.length && faceTiles.every((e) => e.shown === e.own || e.f === active)) {
       unsettled = false;
       if (active === null) while (moves.length) undoMove();
       else settle(active, screenUp());
@@ -534,19 +559,132 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     const m = queue[0];
     if (!m || (m.k === 0 && !resting)) return;
     // In the room every twist goes at a solve's pace, so settling and a mock solve read as one solve.
-    const time = room ? SOLVE_TIME * (Math.abs(m.a) > 2 ? 1.5 : 1) : queue.length > 1 ? TWIST_TIME * 0.6 : TWIST_TIME;
+    const time = m.time ?? (room ? SOLVE_TIME * (Math.abs(m.a) > 2 ? 1.5 : 1) : queue.length > 1 ? TWIST_TIME * 0.6 : TWIST_TIME);
     m.k = reduceMotion ? 1 : Math.min(m.k + dt / time, 1);
     if (m.k < 1) return;
-    turnLayer('shown', m.f, m.a);
-    if (room) markTurned(m);
+    turnLayer('shown', m.f, m.a, m.mid);
+    if (room && !rubik) markTurned(m);
     queue.shift();
+  }
+
+  /** Show every queued twist done at once. */
+  function finishTwists() {
+    for (const m of queue.splice(0)) turnLayer('shown', m.f, m.a, m.mid);
+  }
+
+  /* ---------- the cube as a real puzzle (the RUBIK project) ---------- */
+
+  // While the RUBIK project is open the cube shows plain stickers in its faces' colours and
+  // starts scrambled. Dragging around it turns it freely (it no longer snaps to a section),
+  // dragging across it twists the row or column under the pointer. In the room only the
+  // nav cube turns; the camera stays on the project. Leaving puts the cube back.
+  let rubik = false;
+  const puzzleQ = new THREE.Quaternion(); // room view: the puzzle's turn, which navQ eases to
+
+  function setRubik(on) {
+    if (on === rubik) return;
+    rubik = on;
+    if (drag) drag = null; // a twist half dragged is dropped
+    if (on) {
+      for (const s of stickers) {
+        s.saved = s.tile.material.map;
+        s.tile.material.map = s.map;
+      }
+      puzzleQ.copy(targetQ);
+      for (let i = 0, last = -1; i < SCRAMBLE; i++) {
+        let f;
+        do f = Math.floor(Math.random() * FACES.length); while (f === last);
+        last = f;
+        makeMove(f, (anyOf([1, -1, 2]) * Math.PI) / 2, { time: SCRAMBLE_TIME });
+      }
+      return;
+    }
+    for (const s of stickers) s.tile.material.map = s.saved;
+    // Solved: start the record afresh from here, else undo every twist, as a quick solve.
+    finishTwists();
+    const R = solvedTurn();
+    if (!R) {
+      while (moves.length) undoMove(UNDO_TIME);
+      return;
+    }
+    // Every cubelet is turned by R (centres give or take a turn about their own axis, which
+    // stickers can't show): turn them back and the whole cube by R instead, so nothing moves.
+    for (const c of cubelets) {
+      c.userData.grid.identity();
+      c.userData.shown.identity();
+    }
+    moves.length = 0;
+    if (room) navQ.multiply(R);
+    else {
+      baseQ.multiply(R);
+      targetQ.multiply(R);
+    }
+  }
+
+  /** If every face shows one colour, the turn all cubelets share, else null. */
+  function solvedTurn() {
+    const R = cubelets.find((c) => c.userData.p.lengthSq() === 3).userData.grid.clone();
+    const ok = cubelets.every(({ userData: { p, grid } }) => {
+      const k = p.lengthSq();
+      if (k === 0) return true; // the core, never seen
+      if (k === 1) return p.clone().applyQuaternion(grid).distanceTo(p.clone().applyQuaternion(R)) < 0.01;
+      return Math.abs(grid.dot(R)) > 0.999;
+    });
+    return ok ? R : null;
+  }
+
+  /** The layer a drag that starts at `point` (world) and has moved dx, dy px turns:
+   * the face under the point is found, then whichever of its two directions the drag
+   * follows most on screen; the layer turns about the axis across both. */
+  function grabLayer(point, dx, dy) {
+    const p = pivot.worldToLocal(point.clone());
+    const axes = [AX, AY, AZ];
+    const i = [1, 2].reduce((a, b) => (Math.abs(p.getComponent(b)) > Math.abs(p.getComponent(a)) ? b : a), 0);
+    const n = axes[i].clone().multiplyScalar(Math.sign(p.getComponent(i)));
+    const toPx = (v) => {
+      const s = v.clone().applyMatrix4(pivot.matrixWorld).project(cubeCamera);
+      return new THREE.Vector2((s.x * view.w) / 2, (-s.y * view.h) / 2);
+    };
+    const at = toPx(p);
+    let best = null;
+    for (const t of axes) {
+      if (t === axes[i]) continue;
+      const s = toPx(p.clone().add(t)).sub(at); // where one unit along t goes on screen
+      const along = Math.abs(dx * s.x + dy * s.y) / s.length();
+      if (!best || along > best.along) best = { t, s, along };
+    }
+    // A positive turn about n × t carries the grabbed point along +t.
+    const axis = V(0, 0, 0).crossVectors(n, best.t);
+    const depth = Math.round(p.dot(axis) / PITCH); // -1, 0 or 1 along the axis
+    const sign = depth < 0 ? -1 : 1;
+    return {
+      f: FACES.findIndex((F) => F.n.dot(axis) * sign > 0.5),
+      mid: depth === 0,
+      sign,
+      s: best.s,
+      r: Math.max(p.clone().addScaledVector(axis, -p.dot(axis)).length(), 1), // the point's distance from the axis
+      angle: 0,
+    };
+  }
+
+  /** Turn the grabbed layer to follow a drag of dx, dy px from where it started. */
+  function dragLayer(L, dx, dy) {
+    L.angle = (L.sign * ((dx * L.s.x + dy * L.s.y) / L.s.lengthSq())) / L.r;
+  }
+
+  /** Let go of a layer: it clicks into the nearest quarter turn. */
+  function releaseLayer(L) {
+    const a = Math.round(L.angle / (Math.PI / 2)) * (Math.PI / 2);
+    twist(L.f, a, { mid: L.mid, from: L.angle, time: RELEASE_TIME });
+    if (Math.abs(wrap(a)) > 1e-6) record(L.f, wrap(a), L.mid);
   }
 
   /** What is under the pointer: the cube (on top) first, then a wall picture. */
   function pick() {
     raycaster.setFromCamera(pointer.ndc, cubeCamera);
     const hit = raycaster.intersectObject(pivot, true)[0];
-    if (hit) return { onCube: true, tile: hit.object.userData.tile ? hit.object : null };
+    // The puzzle's stickers are not links.
+    if (hit) return { onCube: true, tile: hit.object.userData.tile && !rubik ? hit.object : null, point: hit.point };
     raycaster.setFromCamera(pointer.ndc, camera);
     const frame = room ? raycaster.intersectObjects(frames, false)[0] : null;
     return { onCube: false, tile: frame?.object ?? null };
@@ -563,10 +701,10 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     if (e.button !== 0) return;
     setPointer(e);
     // In the room, dragging the walls pulls the view (drag right to look left);
-    // dragging the cube turns the cube, and the view with it.
-    const onCube = pick().onCube;
-    const sign = room && !onCube ? -1 : 1;
-    drag = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t: performance.now(), vx: 0, vy: 0, moved: false, sign, onCube };
+    // dragging the cube turns the cube, and the view with it. The puzzle turns with either.
+    const { onCube, point } = pick();
+    const sign = room && !onCube && !rubik ? -1 : 1;
+    drag = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t: performance.now(), vx: 0, vy: 0, moved: false, sign, onCube, point };
     canvas.setPointerCapture(e.pointerId);
   });
 
@@ -581,7 +719,16 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
       attach();
     }
     if (!drag.moved) return;
-    baseQ.premultiply(rot(AY, dx * DRAG_SPEED)).premultiply(rot(AX, dy * DRAG_SPEED));
+    // On the puzzle a drag that starts on the cube twists a layer.
+    if (rubik && drag.onCube) {
+      if (!drag.layer) {
+        finishTwists();
+        drag.layer = grabLayer(drag.point, e.clientX - drag.x0, e.clientY - drag.y0);
+      }
+      dragLayer(drag.layer, e.clientX - drag.x0, e.clientY - drag.y0);
+      return;
+    }
+    (rubik && room ? puzzleQ : baseQ).premultiply(rot(AY, dx * DRAG_SPEED)).premultiply(rot(AX, dy * DRAG_SPEED));
     const now = performance.now(), dt = Math.max(now - drag.t, 1) / 1000;
     drag.vx = drag.vx * 0.5 + ((dx * DRAG_SPEED) / dt) * 0.5;
     drag.vy = drag.vy * 0.5 + ((dy * DRAG_SPEED) / dt) * 0.5;
@@ -595,7 +742,12 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     if (d.moved) {
       // A quick flick carries on a little before snapping; a slow release snaps where it is.
       const carry = performance.now() - d.t > 100 ? 0 : 0.18;
-      snapTo(rot(AY, d.vx * carry).multiply(rot(AX, d.vy * carry)).multiply(baseQ));
+      const flick = rot(AY, d.vx * carry).multiply(rot(AX, d.vy * carry));
+      // The puzzle doesn't snap: snapping would turn to a section and leave it.
+      if (!rubik) snapTo(flick.multiply(baseQ));
+      else if (d.layer) releaseLayer(d.layer);
+      else if (room) puzzleQ.premultiply(flick);
+      else targetQ.copy(flick.multiply(baseQ));
     } else {
       setPointer(e);
       const { tile } = pick();
@@ -605,7 +757,9 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   });
 
   on(canvas, 'pointercancel', () => {
-    if (drag?.moved) snapTo(baseQ);
+    if (drag?.layer) releaseLayer(drag.layer);
+    else if (drag?.moved && rubik) targetQ.copy(baseQ);
+    else if (drag?.moved) snapTo(baseQ);
     drag = null;
   });
   on(canvas, 'pointerleave', () => { if (!drag) pointer.inside = false; });
@@ -658,7 +812,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     const n = active === null ? null : FACES[active].n;
     const focus = n && focusProject ? frames.find((f) => f.userData.project === focusProject) : null;
     fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
-    if (drag?.moved) camGoal.set(0, 0, 0);
+    if (drag?.moved && !rubik) camGoal.set(0, 0, 0);
     else if (!n) camGoal.copy(fwd).multiplyScalar(-ROOM * 0.75);
     else if (focus) camGoal.copy(focus.userData.base).applyQuaternion(focus.userData.holder.parent.quaternion)
       .addScaledVector(n, -fit(FRAME / 2 + 0.3, 0.6));
@@ -669,8 +823,13 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
 
     // Until the first input the nav cube faces the viewer, swaying with the
     // start view; then it catches up with the camera and stays with it.
+    // As a puzzle it turns on its own, and catches up with the camera again after.
     if (detached) navQ.slerp(tmpQ.setFromAxisAngle(AY, wobble), reduceMotion ? 1 : damp(4.5, dt));
-    else if (synced) navQ.copy(displayQ);
+    else if (rubik) {
+      synced = false;
+      if (drag) navQ.copy(puzzleQ);
+      else navQ.slerp(puzzleQ, reduceMotion ? 1 : damp(4.5, dt));
+    } else if (synced) navQ.copy(displayQ);
     else synced = navQ.slerp(displayQ, reduceMotion ? 1 : damp(6, dt)).angleTo(displayQ) < 0.01;
 
     // The nav cube belongs in the stage's bottom-right corner. Like the 2010
@@ -757,9 +916,15 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
 
     // The twist playing now, if any: its layer turns about its face's axis, through the cube's centre.
     playTwists(dt);
-    if (room) updatePicker();
-    const playing = queue[0]?.k > 0 ? queue[0] : null;
-    if (playing) spin.setFromAxisAngle(FACES[playing.f].n, playing.a * ease(playing.k));
+    if (room && !rubik) updatePicker();
+    // Or the puzzle's layer being dragged, which follows the pointer.
+    const live = drag?.layer ?? null;
+    const playing = live ?? (queue[0]?.k > 0 ? queue[0] : null);
+    if (live) spin.setFromAxisAngle(FACES[live.f].n, live.angle);
+    else if (playing) {
+      const from = playing.from ?? 0;
+      spin.setFromAxisAngle(FACES[playing.f].n, from + (playing.a - from) * ease(playing.k));
+    }
 
     // Assemble the cubelets after load.
     for (const c of cubelets) {
@@ -772,7 +937,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
       } else c.quaternion.identity();
       c.position.copy(a.local).applyQuaternion(a.shown);
       c.quaternion.premultiply(a.shown);
-      if (playing && tmpTwist.copy(a.home).applyQuaternion(a.shown).dot(FACES[playing.f].n) > 0.5) {
+      if (playing && inLayer(tmpTwist.copy(a.home).applyQuaternion(a.shown), playing)) {
         c.position.applyQuaternion(spin);
         c.quaternion.premultiply(spin);
       }
@@ -797,7 +962,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
       d.lift += ((hot ? 0.07 : 0) - d.lift) * damp(14, dt);
       if (d.holder) d.holder.position.copy(d.base).addScaledVector(d.n, -d.lift * 5);
       else m.position.copy(d.n).multiplyScalar(0.504 + d.lift);
-      const bright = hot ? 1 : active === null || d.section === active || d.pick ? 0.88 : 0.45;
+      const bright = hot ? 1 : (rubik && !d.holder) || active === null || d.section === active || d.pick ? 0.88 : 0.45;
       d.bright += (bright - d.bright) * damp(8, dt);
       m.material.color.setScalar(d.bright);
     }
@@ -816,6 +981,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
       // Already there (e.g. the route catching up with a turn): turning again would change the picker back and forth.
       if (index === active && project === focusProject) return;
       if (index !== null) attach();
+      setRubik(project?.id === RUBIK);
       active = index;
       focusProject = project;
       targetQ.copy(index === null ? HOME_Q : nearestRoll(index, targetQ));
@@ -824,12 +990,16 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     /** Turn by a quarter: dx/dy are -1, 0 or 1, as seen on the cube. In the room, dx means look left/right. */
     step(dx, dy) {
       attach();
-      snapTo(rot(AY, ((room ? -dx : dx) * Math.PI) / 2).multiply(rot(AX, (dy * Math.PI) / 2)).multiply(targetQ));
+      // The puzzle just turns, as dragging does.
+      if (rubik) (room ? puzzleQ : targetQ).premultiply(rot(AY, (dx * Math.PI) / 2).multiply(rot(AX, (dy * Math.PI) / 2)));
+      else snapTo(rot(AY, ((room ? -dx : dx) * Math.PI) / 2).multiply(rot(AX, (dy * Math.PI) / 2)).multiply(targetQ));
     },
     /** Stop drawing and free GPU memory, e.g. before switching views. */
     destroy() {
       cancelAnimationFrame(raf);
       events.abort();
+      if (rubik) for (const s of stickers) s.tile.material.map = s.saved; // so the tiles' own pictures are freed below
+      for (const m of stickerMaps) m.dispose();
       for (const s of [world, overlay])
         s.traverse((o) => {
           o.geometry?.dispose();

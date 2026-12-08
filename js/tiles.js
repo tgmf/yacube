@@ -166,6 +166,14 @@ export function tileTexture(spec, anisotropy) {
   return map;
 }
 
+/** A plain sticker in one colour, for the cube as a puzzle. */
+export function stickerTexture(color) {
+  const [cv, ctx] = canvas2d(16);
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, 16, 16);
+  return texture(cv);
+}
+
 /** An inner wall of the room: dark, faintly gridded (the old wireframe), lit by its section's colour. */
 export function wallTexture(color, anisotropy) {
   const S = 1024, [cv, ctx] = canvas2d(S);
