@@ -241,7 +241,7 @@
     {
       "id": "personal",
       "title": "Personal projects",
-      "color": "#e86f3b",
+      "color": "#ff7142",
       "blurb": "Apps, toys and stories I make on my own.",
       "projects": [
         {
