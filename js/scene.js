@@ -297,11 +297,12 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     });
   }
 
-  /** Whether playing `list` takes every tile of face x but its centre out of sight (towards `view`, in cube terms) at some point. */
-  function coversFace(x, list, view) {
-    const n = FACES[x].n;
-    const left = faceTiles.filter((e) => e.f === x && e.slot !== 4)
-      .map((e) => ({ p: e.tile.parent.userData.home.clone().applyQuaternion(e.tile.parent.userData.grid), n: n.clone() }));
+  /** Whether playing `list` takes each of the tiles `need` out of sight (towards `view`, in cube terms) at some point. */
+  function coversTiles(need, list, view) {
+    const left = need.map((e) => {
+      const { home, grid } = e.tile.parent.userData;
+      return { p: home.clone().applyQuaternion(grid), n: FACES[e.f].n.clone().applyQuaternion(grid) };
+    });
     for (const m of list) {
       const axis = FACES[m.f].n, q = rot(axis, m.a);
       for (const t of left) if (t.p.dot(axis) > 0.5) { t.p.applyQuaternion(q); t.n.applyQuaternion(q); }
@@ -331,16 +332,16 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     return out;
   }
 
-  /** Twists for a mock solve of face x, seen from `view`: there and back, so they cancel out.
-   * One algorithm rarely takes every tile out of sight, so this tries a few dozen of one or
-   * two, and picks one of those that do, among the shorter ones. */
-  function mockSolve(x, view) {
+  /** Twists for a mock solve of face x that take the tiles `need` out of sight (seen from `view`):
+   * there and back, so they cancel out. One algorithm rarely takes a whole face out of sight,
+   * so this tries a few dozen of one or two, and picks one of those that do, among the shorter ones. */
+  function mockSolve(x, need, view) {
     const found = [];
     let list = [];
     for (let i = 0; i < 40; i++) {
       const there = mergeTurns([...randomAlg(x), ...(i % 4 ? randomAlg(x) : [])]);
       list = [...there, ...[...there].reverse().map((m) => ({ f: m.f, a: -m.a }))];
-      if (coversFace(x, list, view)) found.push(list);
+      if (coversTiles(need, list, view)) found.push(list);
     }
     if (!found.length) return list; // a tile still in sight at the end just changes there
     const shortest = Math.min(...found.map((l) => l.length));
@@ -349,27 +350,33 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
 
   let solving = null; // the face a mock solve is changing, if any
 
-  /** Give each tile what it should show now. A tile changes when it is out of sight;
-   * a face in sight gets a mock solve (see mockSolve), which takes its tiles out of
-   * sight, where they change. */
+  /** Give each tile what it should show now. A tile changes when it is out of sight,
+   * so the face turned to starts changing on the way there, during the twists that
+   * settle it; whatever of it is still in sight then gets a mock solve (see mockSolve). */
   function updatePicker() {
-    const resting = !drag && baseQ.angleTo(targetQ) < 0.1;
-    const settled = resting && !queue.some((m) => !m.solve) && active !== null && upright(active);
-    const f = detached ? 0 : !focusProject && settled ? active : null;
+    const still = !drag && baseQ.angleTo(targetQ) < 0.1 && !queue.length;
+    // The picker's face: the one turned to, or the front before the first input. Its layout
+    // holds once that face is settled, in order and upright, so each tile's slot is its place on screen.
+    const f = detached ? 0 : focusProject ? null : active;
     const layout = f === null ? null : pickerLayout(f, detached ? new THREE.Quaternion() : targetQ, detached);
-    let inSight = null;
+    const need = [];
     for (const e of faceTiles) {
       const want = e.f === f ? layout[e.slot] : e.own;
       if (want === e.shown) continue;
-      // The same picture (the centre), out of sight, or a solve that is over: change now.
-      if (want.map === e.shown.map || reduceMotion || hidden(e.tile) || (solving === e.f && !queue.length)) show(e, want);
-      else inSight ??= e.f;
+      // Change now: the same picture (the centre), out of sight, a solve that is over, or
+      // going back to its own on a scrambled face, where no mock solve can take it away.
+      if (want.map === e.shown.map || reduceMotion || hidden(e.tile) || (solving === e.f && !queue.length)
+        || (still && want === e.own && faceTurn(e.f) === null)) show(e, want);
+      else need.push(e);
     }
     if (!queue.length) solving = null;
-    if (inSight === null || solving !== null || queue.length || !resting || faceTurn(inSight) === null) return;
-    solving = inSight;
+    if (!need.length || solving !== null || !still) return;
+    // Other faces first: settling the picker's face waits for them, and takes some of its own tiles out of sight.
+    const x = (need.find((e) => e.f !== f) ?? need[0]).f;
+    if (faceTurn(x) === null || (x === f && unsettled)) return;
+    solving = x;
     const view = pivot.position.clone().negate().normalize().applyQuaternion(navQ.clone().invert()); // the viewer, in cube terms
-    for (const m of mockSolve(inSight, view)) queue.push({ ...m, k: 0, solve: true });
+    for (const m of mockSolve(x, need.filter((e) => e.f === x), view)) queue.push({ ...m, k: 0 });
   }
 
   /* ---------- state ---------- */
@@ -433,10 +440,10 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   // round with it. Arriving at a face undoes the latest twists until that face
   // is in order again, then twists it upright; the home view undoes them all.
   const moves = []; // twists made and not undone, oldest first: { f, a }
-  const queue = []; // twists still to play on screen: { f, a, k, solve }; solve: a mock solve's (see updatePicker)
+  const queue = []; // twists still to play on screen: { f, a, k }
   let unsettled = false; // the cube has been sent somewhere and has not yet put its twists right there
   const TWIST_TIME = 0.5; // seconds for one twist; quicker when several are waiting
-  const SOLVE_TIME = 0.07; // seconds for one quarter turn of a mock solve (see mockSolve)
+  const SOLVE_TIME = 0.07; // room view: seconds for any quarter turn, at a solve's pace (see mockSolve)
   const ease = (k) => (k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2);
   const gridM = new THREE.Matrix4();
 
@@ -481,13 +488,6 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     return turnTo(face.u, face.n, face.u.clone().applyQuaternion(g));
   }
 
-  /** Whether face f is in order and upright on screen: settling there twists nothing, and each
-   * of its tiles' slots is its place on screen. */
-  function upright(f) {
-    const t = faceTurn(f);
-    return t !== null && Math.abs(wrap(t - turnTo(FACES[f].u, FACES[f].n, screenUp()))) < 1e-6;
-  }
-
   /** Put face f in order, then twist it so its top is towards `up`. */
   function settle(f, up) {
     while (moves.length && faceTurn(f) === null) undoMove();
@@ -499,17 +499,17 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
    * play, so faces it merely passes on the way (keys pressed quickly) cost no twists. */
   function playTwists(dt) {
     const resting = !drag && baseQ.angleTo(targetQ) < 0.1;
-    // New twists wait for the picker to change back, so its tiles never get carried to other
-    // faces; a picker on the face settled on can stay, as settling there twists nothing.
-    const kept = active !== null && upright(active);
-    if (unsettled && resting && !queue.length && faceTiles.every((e) => e.shown === e.own || (kept && e.f === active))) {
+    // New twists wait for other faces' tiles to show their own again, so no picker gets left
+    // on another face. The face settled on may carry its picker: settling puts it back in order.
+    if (unsettled && resting && !queue.length && faceTiles.every((e) => e.shown === e.own || e.f === active)) {
       unsettled = false;
       if (active === null) while (moves.length) undoMove();
       else settle(active, screenUp());
     }
     const m = queue[0];
     if (!m || (m.k === 0 && !resting)) return;
-    const time = m.solve ? SOLVE_TIME * (Math.abs(m.a) > 2 ? 1.5 : 1) : queue.length > 1 ? TWIST_TIME * 0.6 : TWIST_TIME;
+    // In the room every twist goes at a solve's pace, so settling and a mock solve read as one solve.
+    const time = room ? SOLVE_TIME * (Math.abs(m.a) > 2 ? 1.5 : 1) : queue.length > 1 ? TWIST_TIME * 0.6 : TWIST_TIME;
     m.k = reduceMotion ? 1 : Math.min(m.k + dt / time, 1);
     if (m.k < 1) return;
     turnLayer('shown', m.f, m.a);
