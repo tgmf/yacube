@@ -193,18 +193,6 @@
       "blurb": "Browser games and tabletop worlds I design and build.",
       "projects": [
         {
-          "id": "all-cats-fear-water",
-          "title": "All Cats Fear Water",
-          "kicker": "Browser game",
-          "summary": "A timeline-sculpting game in which you play a mind-control system steering cat heroes who don’t quite obey.",
-          "description": "You scrub through the story’s timeline, change a moment, watch the consequences, then rewind and try again.\n\nStatus: browser demo in development. Open to: animators and dialogue writers.",
-          "tags": [
-            "three.js",
-            "TypeScript",
-            "Solid"
-          ]
-        },
-        {
           "id": "not-a-tron",
           "title": "Not-a-Tron-Game",
           "kicker": "Racing game",
@@ -220,6 +208,18 @@
               "label": "Play online",
               "url": "https://notatron.tgmf.st"
             }
+          ]
+        },
+        {
+          "id": "all-cats-fear-water",
+          "title": "All Cats Fear Water",
+          "kicker": "Browser game",
+          "summary": "A timeline-sculpting game in which you play a mind-control system steering cat heroes who don’t quite obey.",
+          "description": "You scrub through the story’s timeline, change a moment, watch the consequences, then rewind and try again.\n\nStatus: browser demo in development. Open to: animators and dialogue writers.",
+          "tags": [
+            "three.js",
+            "TypeScript",
+            "Solid"
           ]
         },
         {
