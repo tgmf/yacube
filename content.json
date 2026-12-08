@@ -138,7 +138,7 @@
     {
       "id": "integrations",
       "title": "Business integrations and automations",
-      "color": "#e0fcff",
+      "color": "#1a40ff",
       "blurb": "Connecting and automating the systems so data moves without copy and paste.",
       "projects": [
         {
@@ -189,7 +189,7 @@
     {
       "id": "games",
       "title": "Games and playables",
-      "color": "#5b7cff",
+      "color": "#ebefff",
       "blurb": "Browser games and tabletop worlds I design and build.",
       "projects": [
         {
@@ -241,7 +241,7 @@
     {
       "id": "personal",
       "title": "Personal projects",
-      "color": "#ffc23d",
+      "color": "#ff773d",
       "blurb": "Apps, toys and stories I make on my own.",
       "projects": [
         {
@@ -307,7 +307,7 @@
     {
       "id": "contacts",
       "title": "Contacts",
-      "color": "#d95cff",
+      "color": "#ffc23d",
       "blurb": "Have a project in mind? Get in touch.",
       "projects": [
         {
