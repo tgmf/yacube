@@ -10,9 +10,27 @@
     {
       "id": "websites",
       "title": "Websites",
-      "color": "#ff5d5d",
+      "color": "#ff6b5b",
       "blurb": "Sites and web apps I have designed and built.",
       "projects": [
+        {
+          "id": "cofix",
+          "title": "Cofix",
+          "kicker": "Coffee chain",
+          "summary": "A brand site for a coffee chain, with menus that update themselves from the point-of-sale system.",
+          "description": "Client: coffee chain · Role: full-stack developer, contract to launch\n\n• Approved design implemented in full and deployed\n\n• Per-city menus synced from the iiko POS: daily updates plus an on-demand refresh, images from a CDN\n\n• Mail and content settings the client manages without a developer\n\ncofix.tgmf.st is a staging preview until the client’s public release.",
+          "tags": [
+            "React",
+            "Bitrix (headless, REST API)",
+            "iiko integration"
+          ],
+          "links": [
+            {
+              "label": "Staging preview",
+              "url": "https://cofix2.tgmf.st"
+            }
+          ]
+        },
         {
           "id": "new-form",
           "title": "New Form",
@@ -34,8 +52,8 @@
         },
         {
           "id": "bncb",
-          "title": "bncb.ru",
-          "kicker": "Business club",
+          "title": "Business Club",
+          "kicker": "Commercial Real Estate",
           "summary": "A fast, animated website that the client’s team runs entirely from the CMS.",
           "description": "Client: business club and commercial real estate developer, Moscow · Role: full-stack developer, from frontend to hosting\n\n• Every section editable in the CMS: hero, figures, awards, team, testimonials, materials\n\n• Before/after render comparison slider and 360° panoramas of the properties\n\n• Lead forms with UTM tracking and privacy-friendly spam protection (no third-party CAPTCHA)\n\n• Docker-based deployment, SSL and ongoing maintenance",
           "tags": [
@@ -74,7 +92,7 @@
         },
         {
           "id": "andesign",
-          "title": "andesign.ru",
+          "title": "Andesign",
           "kicker": "Architecture",
           "summary": "From an Adobe XD mockup to a fully editable headless site with seamless page transitions.",
           "description": "Client: architecture agency, Moscow · Role: sole developer, from the provided mockups to launch\n\n• Faithful build of the agency’s XD design with smooth CSS animation and page transitions\n\n• Headless WordPress, so the agency edits all content itself",
@@ -90,21 +108,19 @@
           ]
         },
         {
-          "id": "cofix",
-          "title": "Cofix",
-          "kicker": "Coffee chain",
-          "summary": "A brand site for a coffee chain, with menus that update themselves from the point-of-sale system.",
-          "description": "Client: coffee chain · Role: full-stack developer, contract to launch\n\n• Approved design implemented in full and deployed\n\n• Per-city menus synced from the iiko POS: daily updates plus an on-demand refresh, images from a CDN\n\n• Mail and content settings the client manages without a developer\n\ncofix.tgmf.st is a staging preview until the client’s public release.",
-          "tags": [
-            "React",
-            "Bitrix (headless, REST API)",
-            "iiko integration"
-          ],
+          "id": "8rook",
+          "title": "8rook",
+          "summary": "Lively organic design for a business automation company",
           "links": [
             {
-              "label": "Staging preview",
-              "url": "https://cofix2.tgmf.st"
+              "label": "Visit 8rook.com",
+              "url": "https://8rook.com"
             }
+          ],
+          "kicker": "Business automation",
+          "tags": [
+            "PHP",
+            "Solid.js"
           ]
         },
         {
@@ -189,7 +205,7 @@
           ]
         },
         {
-          "id": "not-a-tron-game",
+          "id": "not-a-tron",
           "title": "Not-a-Tron-Game",
           "kicker": "Racing game",
           "summary": "A light-cycle PvP survival racer with instant turns, trail walls and a speed boost for riding close to danger.",
@@ -198,6 +214,12 @@
             "Vue.js",
             "TypeScript",
             "Pinia"
+          ],
+          "links": [
+            {
+              "label": "Play online",
+              "url": "https://notatron.tgmf.st"
+            }
           ]
         },
         {
@@ -267,13 +289,11 @@
           "id": "flash-to-threejs",
           "title": "From Flash to three.js",
           "kicker": "Post",
-          "summary": "Rebuilding a 2010 Flash project as this page. PLACEHOLDER: write the post or remove it."
-        },
-        {
-          "id": "post-2",
-          "title": "Post title",
-          "kicker": "Example",
-          "summary": "PLACEHOLDER: replace this entry in /admin."
+          "summary": "Rebuilding a 2010 Flash project as this page.",
+          "description": "Oh… I will write it i promise!",
+          "tags": [
+            "dev-blog"
+          ]
         }
       ]
     },
