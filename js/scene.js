@@ -27,6 +27,7 @@ const SCRAMBLE = 20;        // random twists when the puzzle starts
 const SCRAMBLE_TIME = 0.09; // seconds per scrambling twist
 const RELEASE_TIME = 0.18;  // seconds for a dragged layer to click into place
 const UNDO_TIME = 0.08;     // seconds per twist when an unsolved puzzle puts itself back
+const RUBIK_ZOOM = 1.2;     // the puzzle is drawn this much bigger (not on phones, where the cube already spans the width)
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -792,7 +793,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     // On phones the facing side (half-edge PITCH + 0.5, nearer the camera by
     // as much) fills the width; elsewhere the whole cube fits the stage.
     const half = PITCH + 0.5;
-    const z = NARROW.matches ? fit(half, NARROW_FILL, view.rect.width) + half : fit(FIT_RADIUS, FIT_FILL);
+    const z = NARROW.matches ? fit(half, NARROW_FILL, view.rect.width) + half : fit(FIT_RADIUS, FIT_FILL * zoom);
     camera.position.set(0, 0, Math.max(7, z));
     camera.updateMatrixWorld();
     world.fog.near = camera.position.z + 2;
@@ -837,7 +838,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     // camera eases after the corner's direction, and each cubelet trails a
     // little on its own, so turning the view makes it drift and catch up.
     const r = view.rect;
-    const size = NAV_SHARE * Math.min(r.width, r.height);
+    const size = NAV_SHARE * zoom * Math.min(r.width, r.height);
     const toNdc = (x, y) => tmp.set((x / view.w) * 2 - 1, -(y / view.h) * 2 + 1, 0.5);
     if (!navPlaced) navEdge.setScalar(size / 2);
     goalDir.copy(toNdc(r.right - NAV_MARGIN - navEdge.x, r.bottom - NAV_MARGIN - navEdge.y))
@@ -895,6 +896,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
   const timer = new THREE.Timer();
   const spin = new THREE.Quaternion(), tmpTwist = V(0, 0, 0);
   let raf = 0;
+  let zoom = 1; // eases to RUBIK_ZOOM while the cube is a puzzle
 
   function frame(now) {
     timer.update(now);
@@ -902,6 +904,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     layout();
 
     if (!drag) baseQ.slerp(targetQ, reduceMotion ? 1 : damp(4.5, dt));
+    zoom += ((rubik ? RUBIK_ZOOM : 1) - zoom) * (reduceMotion ? 1 : damp(4, dt));
     wobble += ((active === null && !drag && !reduceMotion ? Math.sin(t * 0.5) * 0.18 : 0) - wobble) * damp(2, dt);
     const follow = !room && pointer.inside && pointer.mouse && !drag && !reduceMotion;
     tilt.x += ((follow ? pointer.ndc.x : 0) - tilt.x) * damp(3, dt);
