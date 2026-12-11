@@ -10,7 +10,7 @@
     {
       "id": "websites",
       "title": "Websites",
-      "color": "#ff6b5b",
+      "color": "#f34835",
       "blurb": "Sites and web apps I have designed and built.",
       "projects": [
         {
@@ -193,18 +193,6 @@
       "blurb": "Browser games and tabletop worlds I design and build.",
       "projects": [
         {
-          "id": "all-cats-fear-water",
-          "title": "All Cats Fear Water",
-          "kicker": "Browser game",
-          "summary": "A timeline-sculpting game in which you play a mind-control system steering cat heroes who don’t quite obey.",
-          "description": "You scrub through the story’s timeline, change a moment, watch the consequences, then rewind and try again.\n\nStatus: browser demo in development. Open to: animators and dialogue writers.",
-          "tags": [
-            "three.js",
-            "TypeScript",
-            "Solid"
-          ]
-        },
-        {
           "id": "not-a-tron",
           "title": "Not-a-Tron-Game",
           "kicker": "Racing game",
@@ -223,8 +211,20 @@
           ]
         },
         {
+          "id": "all-cats-fear-water",
+          "title": "All Cats Fear Water",
+          "kicker": "Browser game",
+          "summary": "A timeline-sculpting game in which you play a mind-control system steering cat heroes who don’t quite obey.",
+          "description": "You scrub through the story’s timeline, change a moment, watch the consequences, then rewind and try again.\n\nStatus: browser demo in development. Open to: animators and dialogue writers.",
+          "tags": [
+            "three.js",
+            "TypeScript",
+            "Solid"
+          ]
+        },
+        {
           "id": "shambala",
-          "title": "Shambala",
+          "title": "Age of Immortality",
           "kicker": "Tabletop RPG",
           "summary": "A 1750 Bengal campaign module for D&D 2024: Spanish mercenaries search for Shambala across colonial Bengal and the Himalayas.",
           "description": "Loyalty and corruption mechanics that any game master can run."
@@ -233,7 +233,7 @@
           "id": "rubik",
           "title": "The cube itself",
           "kicker": "Puzzle",
-          "summary": "While this page is open the cube on the site is a puzzle, and it has just been scrambled. Drag around it to turn it, and drag across a row to twist it. Can you solve it?",
+          "summary": "While this page is open the cube on the site is a puzzle. Drag around it to turn it, and drag across a row to twist it. Can you solve it?",
           "description": "Close this page and the cube puts itself back together.",
           "prize": "A discount on your first project. Send this code when you get in touch."
         }
@@ -242,7 +242,7 @@
     {
       "id": "personal",
       "title": "Personal projects",
-      "color": "#ff773d",
+      "color": "#ff7142",
       "blurb": "Apps, toys and stories I make on my own.",
       "projects": [
         {
