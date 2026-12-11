@@ -4,6 +4,8 @@
  * commit; Pages then republishes the site.
  */
 
+import { checkCode } from '../js/promo.js';
+
 const FACES = ['Front', 'Right', 'Top', 'Back', 'Left', 'Bottom'];
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const TILE_SLOTS = 8;
@@ -478,6 +480,26 @@ function renderProject() {
     imageField(p),
     linksField(p),
     directField(p),
+    p.id === 'rubik' && prizeFields(p),
+  );
+}
+
+/** The "rubik" project turns the site's cube into a puzzle; solving it wins a promo code. */
+function prizeFields(p) {
+  const result = h('small', { role: 'status' });
+  const code = h('input', {
+    placeholder: 'CUBE-XXXX-XXXX',
+    oninput: () => {
+      const ok = checkCode(code.value);
+      result.textContent = !code.value.trim() ? '' : ok ? '✓ A genuine code.' : '✗ Not a code the cube gives out.';
+      result.style.color = ok ? 'var(--ok)' : 'var(--error)';
+    },
+  });
+  return h('div', { class: 'projects' },
+    h('h3', { style: { marginBottom: '12px' } }, 'Cube puzzle prize'),
+    field('Prize text', p, 'prize', { rows: 3, hint: 'Shown with the promo code to visitors who solve the cube on this project\'s page.' }),
+    h('label', { class: 'field' }, h('span', { class: 'label' }, 'Check a code'), code,
+      result, h('small', {}, 'Paste a code someone sent you. Each solver gets their own; anyone who reads the site\'s code could make one, so treat it as a fun check, not a lock.')),
   );
 }
 

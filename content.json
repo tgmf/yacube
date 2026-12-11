@@ -234,7 +234,8 @@
           "title": "The cube itself",
           "kicker": "Puzzle",
           "summary": "While this page is open the cube on the site is a puzzle, and it has just been scrambled. Drag around it to turn it, and drag across a row to twist it. Can you solve it?",
-          "description": "Close this page and the cube puts itself back together."
+          "description": "Close this page and the cube puts itself back together.",
+          "prize": "A discount on your first project. Send this code when you get in touch."
         }
       ]
     },

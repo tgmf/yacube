@@ -212,6 +212,63 @@ body.drawer-open #drawer { transform: none; }
 }
 #tip[hidden] { display: none; }
 
+/* ---------- the cube puzzle's prize, in 8-bit style ---------- */
+
+#prize {
+  --px: 4px; /* one "pixel" */
+  width: min(400px, calc(100vw - 48px));
+  padding: 28px 28px 24px;
+  border: 0;
+  border-radius: 0;
+  background: #10131a;
+  color: #f2f4f8;
+  font: 700 14px/1.7 ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-transform: uppercase;
+  /* A frame with notched corners, as drawn on a pixel grid. */
+  box-shadow:
+    0 calc(var(--px) * -1) 0 0 #f2f4f8, 0 var(--px) 0 0 #f2f4f8,
+    calc(var(--px) * -1) 0 0 0 #f2f4f8, var(--px) 0 0 0 #f2f4f8,
+    0 calc(var(--px) * -2) 0 0 #10131a, 0 calc(var(--px) * 2) 0 0 #10131a,
+    calc(var(--px) * -2) 0 0 0 #10131a, calc(var(--px) * 2) 0 0 0 #10131a;
+}
+#prize::backdrop { background: rgba(11, 13, 18, 0.7); }
+#prize[open] { animation: prize-in 0.4s steps(4) both; }
+@keyframes prize-in { from { transform: scale(0.4); opacity: 0; } }
+
+#prize .star { width: 36px; height: 36px; fill: #ffc23d; animation: blink 0.8s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0.25; } }
+#prize h2 { margin: 10px 0 14px; font-size: 24px; color: #ffc23d; text-shadow: var(--px) var(--px) 0 #9a5b00; }
+#prize .prize-text { margin: 0 0 18px; color: #c3c7d2; font-size: 12px; }
+#prize .prize-text:empty { display: none; }
+#prize .prize-label { margin: 0 0 6px; color: #868c9c; font-size: 11px; }
+#prize .prize-code {
+  display: block;
+  margin: 0 0 22px;
+  padding: 10px 0;
+  background: #0b0d12;
+  color: #3fd98a;
+  font-size: 22px;
+  letter-spacing: 0.12em;
+  text-transform: none;
+  user-select: all;
+}
+#prize .prize-buttons { display: flex; justify-content: center; gap: 16px; }
+#prize button {
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 0;
+  background: #f2f4f8;
+  color: #10131a;
+  font: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+  box-shadow: inset calc(var(--px) * -1) calc(var(--px) * -1) 0 0 #868c9c;
+}
+#prize button:hover { background: #ffc23d; }
+#prize button:active { box-shadow: inset var(--px) var(--px) 0 0 #868c9c; }
+
 .noscript { position: fixed; inset: auto 0 0; margin: 0; padding: 16px; text-align: center; color: var(--muted); }
 
 /* Without WebGL the panel is the page. */
@@ -278,4 +335,5 @@ html:has(body.no-webgl), body.no-webgl { overflow: auto; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; }
+  #prize[open], #prize .star { animation: none; }
 }

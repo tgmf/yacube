@@ -78,9 +78,9 @@ const renderers = new WeakMap(); // one renderer per canvas, kept across view sw
  * mode 'room': the sections are the inner walls of a room, and a small copy
  * of the cube in the corner steers the camera.
  * Callbacks: onSnap(sectionIndex|null) after the user turns the view,
- * onTileClick(tileData), onHover(tileData|null).
+ * onTileClick(tileData), onHover(tileData|null), onSolve() when the visitor solves the puzzle.
  */
-export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHover }, { mode = 'cube' } = {}) {
+export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHover, onSolve }, { mode = 'cube' } = {}) {
   const room = mode === 'room';
   let renderer = renderers.get(canvas);
   if (!renderer) {
@@ -571,6 +571,7 @@ export function createScene(canvas, stage, sections, { onSnap, onTileClick, onHo
     if (rubik && !queue.length && moves.length && solvedTurn()) {
       restart();
       savePuzzle();
+      onSolve();
     }
   }
 

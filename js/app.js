@@ -1,3 +1,5 @@
+import { makeCode, checkCode } from './promo.js';
+
 // Site content, edited by hand or through /admin. no-cache: always revalidate, so saved edits show up quickly.
 const { site, sections } = await fetch('content.json', { cache: 'no-cache' }).then((r) => r.json());
 
@@ -60,6 +62,7 @@ function startScene() {
     onSnap: (index) => go(index === null ? '' : sections[index].id, true),
     onTileClick,
     onHover,
+    onSolve,
   }, { mode: view });
   cube.setSection(current.index, current.project);
   document.body.dataset.view = view;
@@ -111,6 +114,31 @@ function onHover(tile) {
     : section.title;
   tip.hidden = false;
 }
+/* ---------- the cube puzzle's prize ---------- */
+
+// Solving the cube on the "rubik" project's page wins a promo code (see promo.js), the same
+// one each time in this browser. The offer is the project's "prize" text in content.json.
+const prize = $('#prize');
+function onSolve() {
+  const project = sections.flatMap((s) => s.projects).find((p) => p.id === 'rubik');
+  let code = localStorage.getItem('rubik-code');
+  if (!code || !checkCode(code)) localStorage.setItem('rubik-code', (code = makeCode()));
+  prize.querySelector('.prize-text').textContent = project?.prize ?? '';
+  prize.querySelector('.prize-code').textContent = code;
+  prize.querySelector('.prize-copy').textContent = 'Copy';
+  tip.hidden = true;
+  if (!prize.open) prize.showModal();
+}
+prize.querySelector('.prize-copy').addEventListener('click', async (e) => {
+  try {
+    await navigator.clipboard.writeText(prize.querySelector('.prize-code').textContent);
+    e.target.textContent = 'Copied!';
+  } catch {
+    getSelection().selectAllChildren(prize.querySelector('.prize-code')); // copy by hand
+  }
+});
+prize.querySelector('.prize-close').addEventListener('click', () => prize.close());
+
 addEventListener('pointermove', (e) => {
   tip.style.left = `${e.clientX}px`;
   tip.style.top = `${e.clientY}px`;
@@ -211,6 +239,7 @@ function renderDrawer(section, project) {
 
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    if (prize.open) return; // Esc closes the prize, and nothing else
     if (current.project) go(current.section.id);
     else if (current.section) go('');
     return;
